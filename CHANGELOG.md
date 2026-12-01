@@ -12,6 +12,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   example the official client) is remembered and put back when turned off.
 - A `discord.com` / `discord.gg` URL passed on the command line opens that
   page, in the running window if Litecord is already open.
+- `browser-extension/` (Chromium and Firefox): hands Discord invite pages,
+  and Discord links followed from other sites, to Litecord. A bookmarklet in
+  the README does the same on demand. CI uploads the extension as
+  `litecord-browser-extension`.
 
 ### Added (client mod loader, opt-in)
 - Mods folder next to `settings.json`: `.js` and `.css` files are injected

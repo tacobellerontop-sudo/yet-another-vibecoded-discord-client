@@ -162,12 +162,11 @@ Things to know:
   time it starts, so if you run both, links go to whichever started last;
   Litecord takes them back on its next start while the option is on.
 - **Plain `https://discord.com/…` and `discord.gg` links clicked in a browser
-  stay in the browser.** Operating systems only hand custom schemes like
-  `discord://` to apps; a web link always opens in your browser, and Windows
-  and Linux have no way for a desktop app to claim a website's links. From
-  the browser, use Discord's "Open in app" button on the invite page (which
-  uses `discord://`), or a browser extension that rewrites Discord links to
-  `discord://`.
+  stay in the browser** unless you add the extension or bookmarklet below.
+  Operating systems only hand custom schemes like `discord://` to apps; a web
+  link always opens in your browser. Discord's invite page only offers "Open
+  in app" when it detects the official client, so it shows *Accept Invite*
+  and *Download App* instead.
 - Opening a link reloads the Discord page in the window, so it takes a
   moment like a normal page load.
 - On Windows the registration points at the `.exe` you ran when you switched
@@ -177,6 +176,37 @@ Things to know:
 - On Linux this writes `~/.local/share/applications/<app id>.discord-links.desktop`
   and sets it as the default with `xdg-mime`. AppImages are registered with
   the AppImage's own path.
+
+#### From the browser: extension or bookmarklet
+
+Both need *Open Discord links in Litecord* turned on first.
+
+**Extension (recommended)**: `browser-extension/` in this repo, also in the
+CI artifact `litecord-browser-extension`. It works in Chrome, Edge, Brave,
+Opera and other Chromium browsers, and in Firefox 128+.
+
+- Chromium browsers: open `chrome://extensions` (Opera: `opera://extensions`),
+  turn on *Developer mode*, click *Load unpacked* and pick the
+  `browser-extension` folder.
+- Firefox: `about:debugging` → *This Firefox* → *Load Temporary Add-on…* →
+  pick `browser-extension/manifest.json` (temporary add-ons are removed when
+  Firefox closes; a permanent install needs the add-on signed by Mozilla).
+
+What it does: on a Discord invite page (`discord.gg/CODE` links land on
+`discord.com/invite/CODE`) it opens `discord://-/invite/CODE`, and shows a
+small bar with *Open in Litecord*, *Stay in browser* and an *Open
+automatically* switch. Channel and event links are handed over only when you
+followed them from another site, so using Discord in the browser itself is not
+affected. The first time, the browser asks whether to open Litecord; tick
+"Always allow" so it stops asking. The extension only looks at the page
+address and where you came from, and sends nothing anywhere.
+
+**Bookmarklet (no install)**: add a bookmark with this as its address, then
+click it on any Discord page to open that page in Litecord:
+
+```text
+javascript:(()=>{const u=new URL(location.href),h=u.hostname;if(!/(^|\.)discord(app)?\.(com|gg)$/.test(h))return;location.href='discord://-'+(/discord\.gg$/.test(h)?'/invite':'')+u.pathname+u.search})()
+```
 
 ### Updating the CSS
 
