@@ -30,7 +30,7 @@ Development happens in phases:
    Windows and Linux.
 2. **Browser-mode extras** (done): hide "Download app" prompts, tray icon,
    native notifications, unread badge, global push-to-talk.
-3. Discover-mode `DiscordNative` shim (`LITECORD_SHIM=discover`) that only
+3. **Discover-mode `DiscordNative` shim** (done): `LITECORD_SHIM=discover`
    logs what the web app asks for.
 4. Real `DiscordNative` handlers, only where discovery shows they're needed.
 
@@ -130,6 +130,90 @@ Discord generates its class names and changes them often, so
 class-name prefixes. When a prompt comes back, inspect it in the devtools
 build, adjust the selector, and rebuild. The CSS only hides elements.
 
+## Optional `DiscordNative` shim (discover mode)
+
+The official desktop client gives the web app a `window.DiscordNative` object.
+Litecord does **not** define it by default: as soon as it exists, Discord
+switches to desktop mode and expects native modules (its own voice engine,
+overlay, …) that Litecord doesn't have, which can break voice or the whole app.
+
+`shim/discordnative.js` is a stand-in that is only injected when you ask for
+it. Right now it has one job, **discovery**: find out what the web app
+actually asks `DiscordNative` for, so any later real handlers are based on
+evidence rather than guessed method names.
+
+| Start Litecord with | Effect |
+| --- | --- |
+| nothing (default) | No shim. Browser mode. |
+| `LITECORD_SHIM=discover` or `--shim=discover` | Proxy `DiscordNative` that logs every access and returns harmless stubs. |
+| `LITECORD_SHIM=1` or `--shim` | Same as discover for now (no real handlers exist yet). |
+| `LITECORD_SHIM_ABSENT=<path>[,<path>…]` | Paths from the log that should be *missing* (return `undefined`) instead of a stub. |
+
+Quit Litecord from the tray first: a second launch only brings the running
+window back and ignores the new options.
+
+```sh
+# Linux
+LITECORD_SHIM=discover litecord-devtools
+```
+
+```powershell
+# Windows (PowerShell)
+$env:LITECORD_SHIM = "discover"; & "$env:LOCALAPPDATA\Litecord Devtools\litecord-devtools.exe"
+```
+
+### Reading the log
+
+Every record goes to the devtools console with the prefix `[litecord-shim]`
+and to `discordnative-<unix time>.log` in the app's log folder:
+
+- Windows: `%LOCALAPPDATA%\io.github.litecord.desktop.devtools\logs\`
+- Linux: `~/.local/share/io.github.litecord.desktop.devtools/logs/`
+
+(without `.devtools` for the release build). Each line is
+`<time> <kind> <path> [details]`:
+
+```
+1796097364 get DiscordNative.nativeModules.requireModule
+1796097364 call DiscordNative.nativeModules.requireModule ("discord_voice")
+1796097364 set DiscordNative.window.onFocus <function>
+1796097364 call DiscordNative.remoteAuth.getToken (<string len=68>)
+1796097364 webrtc navigator.mediaDevices.getUserMedia {audio:true,video:false}
+1796097379 count x12 get DiscordNative.process.platform
+```
+
+(The names above are from a local test page, not from Discord.)
+
+- `get` / `set` / `has` / `call` / `new` / `keys`: what the app did with
+  `DiscordNative`. Calls return another stub, so the path continues
+  (`…requireModule().initialize`).
+- `webrtc`: whether the page has `RTCPeerConnection`, and its
+  `getUserMedia`/`getDisplayMedia` calls. This is how to tell whether voice
+  fell back to the browser's WebRTC.
+- `error` / `rejection`: the first line of uncaught errors, usually the app
+  tripping over a stub.
+- `count xN`: totals for repeated accesses, every 15 s.
+
+Arguments are summarised, never logged in full: numbers, booleans, object
+**keys** and short identifier-like strings are shown; any other string shows
+only its length (`<string len=68>`), so message text and tokens don't end up
+in the file.
+
+### Checking voice with a missing native module
+
+1. Run discover mode, join a voice channel, and note how the app requests its
+   voice module in the log.
+2. Restart with that path marked as missing, e.g.
+   `LITECORD_SHIM_ABSENT="DiscordNative.nativeModules.requireModule()"`
+   (use the path as the log shows it; a path ending in `()` means "the result
+   of that call").
+3. Join voice again and compare: do `webrtc` lines appear, and does voice
+   work?
+
+Not attempted, by design (would need native code; left as TODO stubs in the
+shim): in-game overlay, Krisp noise suppression, game detection, system-audio
+capture.
+
 ## Building from source
 
 Prerequisites: the [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/)
@@ -197,9 +281,9 @@ rm -rf icons/android icons/ios
     restored. Scripts keep running, so voice and notifications still work.
   - Neither touches media, WebRTC or login. The page handles drag and drop
     itself, so dropping files into a channel uploads them.
-- **IPC and security**: the remote discord.com page cannot call any Tauri
-  command. No capability grants a remote origin IPC access, and the features
-  above don't need it:
+- **IPC and security**: by default the remote discord.com page cannot call any
+  Tauri command. No capability grants a remote origin IPC access, and the
+  desktop extras don't need it:
   - Notifications use the engines' native interception, so no JavaScript
     replaces `window.Notification`.
   - The badge reads the window title the engine already reports.
@@ -208,11 +292,15 @@ rm -rf icons/android icons/ios
   - The opener plugin's link-click script is switched off; links are routed
     natively.
 
-  Letting a remote origin use IPC would mean any script running on
-  discord.com (including a compromised third-party script) could call those
-  commands, so it is avoided on purpose. If a future phase needs it, the
-  capability will list only the specific commands and only
-  `https://discord.com`.
+  Letting a remote origin use IPC means any script running on discord.com
+  (including a compromised third-party script) can call those commands, so
+  it is avoided on purpose. The one exception is the opt-in shim: only when
+  `LITECORD_SHIM` / `--shim` is set, a runtime capability grants **one**
+  command, `shim_log`, to `https://discord.com` and `https://*.discord.com`
+  in the main window. It can only append bounded, control-character-free
+  lines to the shim log file (500 lines per call, 400 characters per line,
+  10 MB per file). Without the flag the capability doesn't exist and the call
+  is rejected.
 - **Diagnostics**: set `LITECORD_LOG=1` (always on in the devtools build) to
   log link decisions and feature start-up to `litecord.log` in the app's log
   folder (`%LOCALAPPDATA%\io.github.litecord.desktop\logs` on Windows,
@@ -240,6 +328,11 @@ rm -rf icons/android icons/ios
 - Windows toasts appear as "Litecord" only for the installed app (MSI/NSIS);
   the portable exe shows them under Windows PowerShell.
 - Global push-to-talk does not work under Wayland.
+- **Linux voice needs a WebKitGTK built with WebRTC.** Ubuntu's
+  `libwebkit2gtk-4.1` (checked on 24.04, WebKitGTK 2.52) has no
+  `RTCPeerConnection`, so Discord voice/video can't connect there; the
+  discover-mode log shows `webrtc RTCPeerConnection MISSING` in that case.
+  Whether your distro's package has it depends on its build options.
 
 ## License
 

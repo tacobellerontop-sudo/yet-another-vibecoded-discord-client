@@ -15,6 +15,7 @@ mod notify;
 mod popup;
 mod ptt;
 mod settings;
+mod shim;
 mod tray;
 
 use tauri::webview::{NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse};
@@ -57,7 +58,11 @@ fn permission_policy(kind: PermissionKind, native_notifications: bool) -> Permis
     }
 }
 
-fn build_main_window(app: &tauri::App, cfg: &settings::Settings) -> tauri::Result<()> {
+fn build_main_window(
+    app: &tauri::App,
+    cfg: &settings::Settings,
+    shim_mode: shim::Mode,
+) -> tauri::Result<()> {
     let start: Url = START_URL.parse().expect("valid start URL");
 
     let nav_app = app.handle().clone();
@@ -124,6 +129,14 @@ fn build_main_window(app: &tauri::App, cfg: &settings::Settings) -> tauri::Resul
             let notifications = cfg.native_notifications;
             move |_webview, kind| permission_policy(kind, notifications)
         });
+
+    // Off by default: defining DiscordNative switches the web app to desktop
+    // mode. See shim/discordnative.js.
+    if shim_mode != shim::Mode::Off {
+        let absent = shim::absent_paths();
+        shim::enable(app.handle(), shim_mode, &absent)?;
+        builder = builder.initialization_script(shim::script(shim_mode, &absent));
+    }
 
     if cfg.hide_download_prompts {
         builder = builder.initialization_script(inject::hide_download_prompts_script());
@@ -204,10 +217,11 @@ fn main() {
             tray::show_main(app);
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .invoke_handler(tauri::generate_handler![shim::shim_log])
         .setup(|app| {
             applog::init(app.handle());
             let cfg = settings::load(app.handle());
-            build_main_window(app, &cfg)?;
+            build_main_window(app, &cfg, shim::mode())?;
             if let Err(e) = tray::create(app.handle()) {
                 applog!("tray icon unavailable: {e}");
             }

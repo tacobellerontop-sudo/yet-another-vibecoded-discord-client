@@ -5,6 +5,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (phase 3: discover-mode shim)
+- `shim/discordnative.js`: opt-in Proxy-based `window.DiscordNative`
+  (`LITECORD_SHIM=discover|1`, `--shim[=discover]`). Logs every property
+  read/write/call with summarised arguments (no long strings) to the console
+  and `discordnative-<time>.log`, and returns no-op stubs.
+- `LITECORD_SHIM_ABSENT` marks logged paths as missing, to check whether the
+  app falls back to browser WebRTC; WebRTC availability and
+  `getUserMedia`/`getDisplayMedia` calls are recorded.
+- `shim_log` command, granted at runtime to discord.com only while the shim
+  is on.
+- TODO stubs (comments only) for overlay, Krisp, game detection and
+  system-audio capture.
+
 ### Added (phase 2: browser-mode extras)
 - `shim/hide-download-prompts.css` hides the "Download Apps" server-list button
   and desktop-app notice bars (discord.com pages only).
