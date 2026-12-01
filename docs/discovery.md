@@ -172,3 +172,9 @@ Providing that engine would mean re-implementing Discord's proprietary
 native module, which is out of scope (and would need reverse engineering,
 which this project doesn't do). So **browser mode stays the default**, and
 the shim stays an opt-in experiment.
+
+## Run 7: handler mode works (LX, Windows, 2026-12-01)
+
+Started with `Litecord (shim).bat` (`LITECORD_SHIM=1`): Discord loads,
+User Settings opens, voice connects (browser WebRTC), and the red
+"corrupt installation" bar is hidden.

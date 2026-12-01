@@ -32,9 +32,10 @@ Development happens in phases:
    native notifications, unread badge, global push-to-talk.
 3. **Discover-mode `DiscordNative` shim** (done): `LITECORD_SHIM=discover`
    logs what the web app asks for.
-4. **Real `DiscordNative` handlers** (experimental): `LITECORD_SHIM=1`
-   gets Discord running in desktop mode, with voice through the browser
-   engine. Browser mode stays the default.
+4. **Real `DiscordNative` handlers** (done, experimental): `LITECORD_SHIM=1`
+   runs Discord in desktop mode with settings and voice working (voice
+   through the browser engine; tested on Windows). Browser mode stays the
+   default.
 
 ## Platform webviews
 
