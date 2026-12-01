@@ -1,15 +1,16 @@
-//! Tray icon: show/hide the window, edit settings, quit.
+//! Tray icon: show/hide the window, edit settings, client mods, quit.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::badge::{self, Unread};
-use crate::{applog, settings, MAIN_LABEL};
+use crate::mods::{self, Known};
+use crate::{applog, notify, settings, MAIN_LABEL};
 
 const TRAY_ID: &str = "litecord-tray";
 static TRAY_OK: AtomicBool = AtomicBool::new(false);
@@ -57,7 +58,40 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let settings_item = MenuItem::with_id(app, "settings", "Edit settings…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Litecord", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&toggle, &settings_item, &sep, &quit])?;
+    let mods_menu = Submenu::with_items(
+        app,
+        "Mods",
+        true,
+        &[
+            &CheckMenuItem::with_id(
+                app,
+                "mods-toggle",
+                "Load mods (restarts)",
+                true,
+                mods::active(),
+                None::<&str>,
+            )?,
+            &MenuItem::with_id(app, "mods-folder", "Open mods folder", true, None::<&str>)?,
+            &PredefinedMenuItem::separator(app)?,
+            &MenuItem::with_id(
+                app,
+                "mods-corrode",
+                "Install or update Corrode (restarts)",
+                true,
+                None::<&str>,
+            )?,
+            &MenuItem::with_id(
+                app,
+                "mods-vencord",
+                "Install or update Vencord (restarts)",
+                true,
+                None::<&str>,
+            )?,
+            &PredefinedMenuItem::separator(app)?,
+            &MenuItem::with_id(app, "restart", "Restart Litecord", true, None::<&str>)?,
+        ],
+    )?;
+    let menu = Menu::with_items(app, &[&toggle, &settings_item, &mods_menu, &sep, &quit])?;
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip("Discord (Lite)")
@@ -74,6 +108,34 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
                     }
                 }
             }
+            "mods-toggle" => {
+                let on = !mods::active();
+                match settings::update(app, |s| s.mods.enabled = on) {
+                    Ok(()) => {
+                        applog!(
+                            "mods: turned {} from the tray",
+                            if on { "on" } else { "off" }
+                        );
+                        app.restart();
+                    }
+                    Err(e) => tell(app, "Couldn't change the mods setting", &e),
+                }
+            }
+            "mods-folder" => match mods::ensure_folder(app) {
+                Some(dir) => {
+                    if let Err(e) = app.opener().open_path(dir.to_string_lossy(), None::<&str>) {
+                        applog!("could not open mods folder: {e}");
+                    }
+                }
+                None => tell(
+                    app,
+                    "No mods folder",
+                    "Litecord couldn't create its mods folder.",
+                ),
+            },
+            "mods-corrode" => install_mod(app, Known::Corrode),
+            "mods-vencord" => install_mod(app, Known::Vencord),
+            "restart" => app.restart(),
             "quit" => app.exit(0),
             _ => {}
         })
@@ -93,6 +155,38 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     builder.build(app)?;
     TRAY_OK.store(true, Ordering::Relaxed);
     Ok(())
+}
+
+/// Show a short native notification about a tray action.
+fn tell<R: Runtime>(app: &AppHandle<R>, title: &str, body: &str) {
+    applog!("{title}: {body}");
+    notify::show_native(
+        app.config().identifier.clone(),
+        title.to_string(),
+        body.to_string(),
+        |_| {},
+    );
+}
+
+/// Download a known mod into the mods folder, switch mods on, and restart.
+fn install_mod<R: Runtime>(app: &AppHandle<R>, which: Known) {
+    let Some(dir) = mods::ensure_folder(app) else {
+        tell(
+            app,
+            "No mods folder",
+            "Litecord couldn't create its mods folder.",
+        );
+        return;
+    };
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let result = mods::install(&dir, which)
+            .and_then(|_| settings::update(&app, |s| s.mods.enabled = true));
+        match result {
+            Ok(()) => app.request_restart(),
+            Err(e) => tell(&app, &format!("Couldn't install {}", which.label()), &e),
+        }
+    });
 }
 
 /// Update the tray tooltip and icon for the unread state.

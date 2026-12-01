@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mods-relaunch"
+description = "Enables the mods_relaunch command without any pre-configured scope."
+commands.allow = ["mods_relaunch"]
+
+[[permission]]
+identifier = "deny-mods-relaunch"
+description = "Denies the mods_relaunch command without any pre-configured scope."
+commands.deny = ["mods_relaunch"]
