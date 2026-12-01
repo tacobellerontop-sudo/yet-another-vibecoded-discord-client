@@ -217,7 +217,13 @@ in the file.
 3. Join voice again and compare: do `webrtc` lines appear, and does voice
    work?
 
-`docs/discovery.md` keeps the findings from real runs.
+`docs/discovery.md` keeps the findings from real runs. So far: in desktop
+mode Discord's gateway connection needs working native `erlpack` and
+`discord_zstd` modules, so Discord doesn't start with the shim on.
+
+If Discord's UI hasn't appeared 30 s after start with the shim on, the shim
+logs `boot failed` and reloads the page once without itself (browser mode
+until Litecord restarts), so the window isn't left blank.
 
 Not attempted, by design (would need native code; left as TODO stubs in the
 shim): in-game overlay, Krisp noise suppression, game detection, system-audio

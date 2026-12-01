@@ -47,3 +47,34 @@ $env:LITECORD_SHIM_ABSENT = 'DiscordNative.nativeModules.requireModule("discord_
 
 **WebRTC:** `RTCPeerConnection` was available. No `getUserMedia` call was
 logged, because the app didn't get as far as voice.
+
+## Run 2: 2026-12-01, Windows, `discord_erlpack` and `discord_zstd` absent
+
+**Result:** blank white window again (tried twice). The `.then` crash from
+run 1 is gone (calls are now logged as `await`).
+
+**What the log showed:**
+
+```
+call DiscordNative.nativeModules.requireModule ("discord_erlpack") -> throws (absent)
+call DiscordNative.nativeModules.requireModule ("erlpack")
+call DiscordNative.nativeModules.requireModule ("discord_zstd") -> throws (absent)
+error Uncaught Error: Litecord shim: DiscordNative.nativeModules.requireModule("discord_zstd") is not available
+call DiscordNative.nativeModules.requireModule("erlpack").pack ({op,d})
+```
+
+- A missing `discord_erlpack` is caught: the app retries with
+  `requireModule("erlpack")`, which the shim stubbed, so outgoing gateway
+  messages are still encoded by a stub.
+- A missing `discord_zstd` is **not** caught: the app throws and doesn't
+  start.
+
+**Conclusion:** in desktop mode the gateway connection itself depends on
+working native modules (`erlpack` for encoding, `discord_zstd` for
+decompression). Generic stubs or "absent" modules can't get past that. The
+app never reached voice, so with the shim on, voice doesn't work; with the
+shim off (browser mode) voice works through WebRTC (tested by LX in
+phase 1).
+
+The shim now has a safety net: if Discord's UI hasn't rendered 30 s after
+start, it logs `boot failed` and reloads once in browser mode.

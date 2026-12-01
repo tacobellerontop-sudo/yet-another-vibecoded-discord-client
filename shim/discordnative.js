@@ -34,6 +34,10 @@
  * `….requireModule()` matches every call. Use it to see whether the app falls back to the
  * browser's WebRTC when a module is missing. WebRTC use is recorded too.
  *
+ * Safety net: if Discord hasn't rendered its UI (#app-mount) 30 s after
+ * start, the shim logs "boot failed" and reloads the page once without
+ * itself, so the window falls back to browser mode until Litecord restarts.
+ *
  * TODO (not attempted, by design; would need real native code):
  *   - TODO(overlay): in-game overlay.
  *   - TODO(krisp): Krisp noise suppression.
@@ -269,10 +273,43 @@
   );
 
   // ------------------------------------------------------------- install
+  // Safety net: with DiscordNative defined, Discord runs in desktop mode and
+  // may never finish starting (it needs real native modules). If that
+  // happened on the previous load in this window, stay in browser mode until
+  // Litecord is restarted, so the window isn't left blank.
+  const SKIP_KEY = "litecord-shim-skip";
+  const BOOT_TIMEOUT_MS = 30000;
+  const MIN_ELEMENTS = 50;
+  let skip = false;
+  try {
+    skip = sessionStorage.getItem(SKIP_KEY) === "1";
+  } catch (_) {}
+  if (skip) {
+    record("shim", "skipped", "Discord did not start with the shim; browser mode until restart");
+    return;
+  }
+
   window.DiscordNative = node("DiscordNative", false);
   record(
     "shim",
     "installed",
     "mode=" + CONFIG.mode + (ABSENT.length ? " absent=" + ABSENT.join("|") : ""),
   );
+
+  setTimeout(() => {
+    const root = document.getElementById("app-mount");
+    const count = root ? root.getElementsByTagName("*").length : 0;
+    if (count >= MIN_ELEMENTS) {
+      record("shim", "boot ok", "elements=" + count);
+      return;
+    }
+    record("shim", "boot failed", "elements=" + count + "; reloading without the shim");
+    flush();
+    try {
+      sessionStorage.setItem(SKIP_KEY, "1");
+    } catch (_) {
+      return;
+    }
+    setTimeout(() => location.reload(), 1000);
+  }, BOOT_TIMEOUT_MS);
 })();

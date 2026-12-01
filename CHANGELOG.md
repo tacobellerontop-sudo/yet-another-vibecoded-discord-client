@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added (phase 3: discover-mode shim)
+- Shim safety net: if Discord's UI hasn't rendered 30 s after start, reload
+  once in browser mode instead of staying blank.
+- Shim call results are awaitable; call paths include a short first argument
+  (e.g. the module name); absent call paths throw.
+- `docs/discovery.md`: findings from real discover runs.
 - `shim/discordnative.js`: opt-in Proxy-based `window.DiscordNative`
   (`LITECORD_SHIM=discover|1`, `--shim[=discover]`). Logs every property
   read/write/call with summarised arguments (no long strings) to the console
