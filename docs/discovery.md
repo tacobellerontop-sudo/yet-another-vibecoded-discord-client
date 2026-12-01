@@ -124,6 +124,20 @@ Based only on the calls above:
   `shim/vendor/`;
 - `features.supports(…)` returns `false`.
 
-Everything else stays a logged stub, including `discord_voice`. Run 4
-checks whether Discord now starts, and whether voice works with the shim on
-(stub voice engine) or with `discord_voice` marked absent.
+Everything else stays a logged stub, including `discord_voice`.
+
+## Run 4: handler mode (LX, Windows, 2026-12-01)
+
+| Setup | Discord loads | Voice |
+| --- | --- | --- |
+| Shim off (browser mode, default) | yes | **works** (mic, camera, screen share; phase 1) |
+| `LITECORD_SHIM=1` | **yes** | fails: stuck on "Authenticating", then retries |
+| `LITECORD_SHIM=1` + `discord_voice` absent | no: Discord says the installation is corrupt | n/a |
+
+**Conclusion:** the zstd handler is enough for Discord to start in desktop
+mode. Voice in desktop mode is driven by the native `discord_voice` engine
+and Discord does not fall back to browser WebRTC when it is missing.
+Providing that engine would mean re-implementing Discord's proprietary
+native module, which is out of scope (and would need reverse engineering,
+which this project doesn't do). So **browser mode stays the default**, and
+the shim stays an opt-in experiment.

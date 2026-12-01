@@ -32,8 +32,9 @@ Development happens in phases:
    native notifications, unread badge, global push-to-talk.
 3. **Discover-mode `DiscordNative` shim** (done): `LITECORD_SHIM=discover`
    logs what the web app asks for.
-4. **Real `DiscordNative` handlers** (in progress), only where discovery
-   shows they're needed: `LITECORD_SHIM=1` (see below).
+4. **Real `DiscordNative` handlers** (done, experimental): `LITECORD_SHIM=1`
+   gets Discord running in desktop mode, but voice doesn't work there (it
+   needs Discord's native voice engine). Browser mode stays the default.
 
 ## Platform webviews
 
@@ -222,7 +223,10 @@ in the file.
 `docs/discovery.md` keeps the findings from real runs. So far: in desktop
 mode Discord's gateway falls back to JSON without `erlpack`, but needs a
 working `discord_zstd`, and the voice engine is the native `discord_voice`
-module. Handler mode provides zstd through the vendored, MIT-licensed
+module. With handler mode Discord starts, but voice stays stuck on
+"Authenticating"; with `discord_voice` marked absent Discord reports a
+corrupt installation instead of falling back to WebRTC. **Use browser mode
+(no shim) for voice.** Handler mode provides zstd through the vendored, MIT-licensed
 [fzstd](https://github.com/101arrowz/fzstd) decoder (`shim/vendor/`); it is
 only injected in handler mode.
 

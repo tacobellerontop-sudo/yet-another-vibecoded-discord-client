@@ -11,6 +11,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   erlpack reported missing so the gateway uses JSON, and
   `features.supports(…)` returns `false` (no desktop-only features, no
   native token cache). Other paths stay logged stubs.
+- Discovery run 4: Discord starts in handler mode, but voice only works in
+  browser mode (no shim), which stays the default.
 - `LITECORD_SHIM_ABSENT` adds to handler mode's defaults instead of
   replacing them.
 
