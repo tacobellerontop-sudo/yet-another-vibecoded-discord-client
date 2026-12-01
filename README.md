@@ -155,6 +155,12 @@ discovery showed Discord can't start without.
 Quit Litecord from the tray first: a second launch only brings the running
 window back and ignores the new options.
 
+On Windows, the CI artifacts include launchers next to the exe, so no
+PowerShell is needed: `Litecord.bat` (no shim), `Litecord (shim).bat`
+(`LITECORD_SHIM=1`) and `Litecord (discover).bat`. They start the exe in
+their own folder, or else the installed copy (sources in
+`launchers/windows/`).
+
 ```sh
 # Linux
 LITECORD_SHIM=discover litecord-devtools

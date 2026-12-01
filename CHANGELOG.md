@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added (phase 4: DiscordNative handlers)
+- Windows artifacts include `.bat` launchers for normal, shim and discover
+  mode.
 - Handler mode (`LITECORD_SHIM=1` / `--shim`), based on discovery run 3:
   real `discord_zstd` gateway decompression (vendored fzstd 0.1.1, MIT),
   erlpack reported missing so the gateway uses JSON, and
