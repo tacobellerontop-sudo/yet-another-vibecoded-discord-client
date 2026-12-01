@@ -1,0 +1,143 @@
+// Hide the console window on Windows release builds.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+//! Litecord: a thin native window around the official Discord web app.
+//!
+//! This file only sets up the window and its webview. It never reads or
+//! changes Discord's messages, tokens or account state.
+
+mod nav;
+
+use tauri::webview::{NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse};
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_opener::OpenerExt;
+use url::Url;
+
+const START_URL: &str = "https://discord.com/app";
+const MAIN_LABEL: &str = "main";
+
+/// Hand a URL to the operating system (default browser or mail client).
+fn open_external(app: &AppHandle, url: &Url) {
+    if let Err(e) = app.opener().open_url(url.as_str(), None::<&str>) {
+        eprintln!("[litecord] could not open {url} externally: {e}");
+    }
+}
+
+/// Media permissions the webview may hand to discord.com.
+///
+/// Navigation is restricted to Discord and its captcha providers (see
+/// `nav.rs`), so in practice only those origins can ask.
+fn permission_policy(kind: PermissionKind) -> PermissionResponse {
+    match kind {
+        PermissionKind::Microphone | PermissionKind::Camera | PermissionKind::DisplayCapture => {
+            if cfg!(target_os = "linux") {
+                // WebKitGTK has no built-in prompt; if we return Default the
+                // request is silently denied. The OS / xdg-desktop-portal still
+                // asks the user before screen sharing.
+                PermissionResponse::Allow
+            } else {
+                // WebView2 and WKWebView show their own permission prompt
+                // (and macOS adds its system-level prompt on top).
+                PermissionResponse::Default
+            }
+        }
+        _ => PermissionResponse::Default,
+    }
+}
+
+fn build_main_window(app: &tauri::App) -> tauri::Result<()> {
+    let start: Url = START_URL.parse().expect("valid start URL");
+
+    let nav_app = app.handle().clone();
+    let popup_app = app.handle().clone();
+    let load_app = app.handle().clone();
+
+    #[allow(unused_mut)]
+    let mut builder = WebviewWindowBuilder::new(app, MAIN_LABEL, WebviewUrl::External(start))
+        .title("Discord (Lite)")
+        .inner_size(1280.0, 800.0)
+        .min_inner_size(800.0, 500.0)
+        .resizable(true)
+        // Persistent, non-incognito profile so the login survives restarts.
+        .incognito(false)
+        // Every navigation, including iframes on macOS/Linux.
+        .on_navigation(move |url| {
+            if !nav::decide_any_frame(url) {
+                return false;
+            }
+            // WebView2 only reports main-frame navigations here, so on
+            // Windows we can send non-Discord pages straight to the browser.
+            if cfg!(windows) && matches!(url.scheme(), "http" | "https") && !nav::is_in_app(url) {
+                open_external(&nav_app, url);
+                return false;
+            }
+            true
+        })
+        // window.open() and target=_blank links.
+        .on_new_window(move |url, _features| match nav::decide_top_level(&url) {
+            nav::Decision::InApp => NewWindowResponse::Allow,
+            nav::Decision::External => {
+                open_external(&popup_app, &url);
+                NewWindowResponse::Deny
+            }
+            nav::Decision::Block => NewWindowResponse::Deny,
+        })
+        // Main-frame fallback for macOS/Linux, where on_navigation can't tell
+        // the main frame from an iframe: if the top-level page leaves Discord,
+        // open it in the browser and go back to the app.
+        .on_page_load(move |window, payload| {
+            if payload.event() != PageLoadEvent::Started {
+                return;
+            }
+            let url = payload.url();
+            if matches!(url.scheme(), "http" | "https") && !nav::is_in_app(url) {
+                open_external(&load_app, url);
+                let _ = window.navigate(START_URL.parse().expect("valid start URL"));
+            }
+        })
+        .on_permission_request(|_webview, kind| permission_policy(kind));
+
+    // Keep cookies/localStorage in the app's own data folder. macOS ignores
+    // this and always uses WKWebView's default persistent store.
+    #[cfg(not(target_os = "macos"))]
+    {
+        let dir = app.path().app_local_data_dir()?.join("webview");
+        builder = builder.data_directory(dir);
+    }
+
+    let window = builder.build()?;
+
+    #[cfg(target_os = "linux")]
+    window.with_webview(|webview| {
+        use webkit2gtk::{SettingsExt, WebViewExt};
+        // WebKitGTK ships with getUserMedia and WebRTC switched off.
+        if let Some(settings) = WebViewExt::settings(&webview.inner()) {
+            settings.set_enable_media_stream(true);
+            settings.set_enable_webrtc(true);
+            settings.set_enable_mediasource(true);
+        }
+    })?;
+
+    // Debug builds and the "devtools" CI artifact can open the inspector on
+    // start with LITECORD_DEVTOOLS=1 (it is also reachable via right-click).
+    #[cfg(any(debug_assertions, feature = "devtools"))]
+    if std::env::var("LITECORD_DEVTOOLS").as_deref() == Ok("1") {
+        window.open_devtools();
+    }
+
+    #[cfg(not(any(debug_assertions, feature = "devtools")))]
+    let _ = window;
+
+    Ok(())
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            build_main_window(app)?;
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running Litecord");
+}

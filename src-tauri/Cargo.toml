@@ -1,0 +1,38 @@
+[package]
+name = "litecord"
+version = "0.1.0"
+description = "Lightweight desktop shell for the Discord web app (unofficial)"
+authors = ["Litecord contributors"]
+license = "MIT"
+edition = "2021"
+rust-version = "1.77.2"
+publish = false
+
+[[bin]]
+name = "litecord"
+path = "src/main.rs"
+
+[features]
+# Enables the web inspector in release builds. CI uses this for the
+# "devtools" artifact so the app can be inspected without a debug build.
+devtools = ["tauri/devtools"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+url = "2"
+
+# WebKitGTK disables getUserMedia/WebRTC by default; we need the settings API
+# to switch them on. Same major version as the one wry/tauri uses.
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = { version = "3", features = ["v2_40"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
