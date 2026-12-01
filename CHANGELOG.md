@@ -5,6 +5,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (phase 2: browser-mode extras)
+- `shim/hide-download-prompts.css` hides the "Download Apps" server-list button
+  and desktop-app notice bars (discord.com pages only).
+- Tray icon with Show / Hide, Edit settings… and Quit; closing the window
+  hides it to the tray.
+- Native notifications: web notifications are intercepted by WebKitGTK /
+  WebView2 and shown as OS notifications; clicking one focuses the window and
+  the conversation. No JavaScript or IPC involved.
+- Unread badge from the page title: launcher badge on Linux, taskbar overlay
+  on Windows, dot + tooltip on the tray icon.
+- Configurable global push-to-talk (`settings.json` or `LITECORD_PTT`),
+  forwarded to the page as key events.
+- `settings.json` in the app config folder, created with defaults.
+- Single instance: a second launch shows the running window.
+
 ### Added
 - Phase 1, core shell: Tauri v2 app that opens `https://discord.com/app` in
   the OS webview (WebView2 / WebKitGTK), titled "Discord (Lite)",

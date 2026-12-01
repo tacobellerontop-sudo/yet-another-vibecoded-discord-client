@@ -28,8 +28,8 @@ Development happens in phases:
 1. **Core shell + CI** (done): window, persistent login, link handling,
    media permissions, lighter webview settings, size-tuned builds for
    Windows and Linux.
-2. Browser-mode extras: hide "Download app" prompts, tray icon, native
-   notifications, unread badge, global push-to-talk.
+2. **Browser-mode extras** (done): hide "Download app" prompts, tray icon,
+   native notifications, unread badge, global push-to-talk.
 3. Discover-mode `DiscordNative` shim (`LITECORD_SHIM=discover`) that only
    logs what the web app asks for.
 4. Real `DiscordNative` handlers, only where discovery shows they're needed.
@@ -73,6 +73,62 @@ LITECORD_DEVTOOLS=1 litecord-devtools
 # Windows (PowerShell)
 $env:LITECORD_DEVTOOLS = "1"; & "$env:LOCALAPPDATA\Litecord Devtools\litecord-devtools.exe"
 ```
+
+## Desktop extras (browser mode)
+
+All of these are done on the Tauri side. `window.DiscordNative` is **not**
+defined, so Discord stays in browser mode and voice/video/screen share use the
+webview's WebRTC.
+
+| Feature | How |
+| --- | --- |
+| Hide "Download apps" prompts | `shim/hide-download-prompts.css`, injected on discord.com pages only |
+| Tray icon | Left click (Windows) shows/hides the window; menu: *Show / Hide*, *Edit settings…*, *Quit Litecord*. Closing the window hides it to the tray. |
+| Native notifications | The page's normal web notifications are intercepted by the webview engine (WebKitGTK `show-notification`, WebView2 `NotificationReceived`) and shown as OS notifications. Clicking one brings the window back and opens the conversation. |
+| Unread badge | Parsed from the page title (`(3) Discord …` = 3 mentions, `• Discord …` = unread). Linux: launcher badge (KDE, Ubuntu dock and other Unity-API docks). Windows: taskbar overlay icon. Both: tray icon dot and tooltip. |
+| Global push-to-talk | A global shortcut whose presses and releases are forwarded to the page as key events. Off by default. |
+| Single instance | Launching Litecord again brings the running window back. |
+
+### Settings
+
+`settings.json` is created on first start (tray → *Edit settings…*):
+
+- Windows: `%APPDATA%\io.github.litecord.desktop\settings.json`
+- Linux: `~/.config/io.github.litecord.desktop/settings.json`
+
+(The devtools build uses `io.github.litecord.desktop.devtools`.) Restart
+Litecord after editing.
+
+```json
+{
+  "closeToTray": true,
+  "hideDownloadPrompts": true,
+  "nativeNotifications": true,
+  "unreadBadge": true,
+  "pushToTalk": { "enabled": false, "shortcut": "F13" }
+}
+```
+
+### Push-to-talk
+
+1. In Discord: *User Settings → Voice & Video → Input Mode → Push to Talk*,
+   and record your keybind (e.g. `F13`) while Litecord is focused.
+2. In `settings.json`, set `"pushToTalk": { "enabled": true, "shortcut": "F13" }`
+   with the same key, and restart. For a one-off test you can instead start
+   Litecord with `LITECORD_PTT=F13`.
+
+Shortcut syntax is Tauri's: modifiers `Ctrl`, `Shift`, `Alt`, `Super` joined
+with `+`, and a key such as `F13`, `KeyV`, `Digit5`, `Backquote`, `Pause`,
+`ScrollLock`. A single spare key (F13–F24, Pause, ScrollLock) works best: the
+OS reserves a registered shortcut for Litecord, so other apps stop seeing it.
+On Linux, global shortcuts need X11; under Wayland they are not available.
+
+### Updating the CSS
+
+Discord generates its class names and changes them often, so
+`shim/hide-download-prompts.css` only uses stable-looking attributes and
+class-name prefixes. When a prompt comes back, inspect it in the devtools
+build, adjust the selector, and rebuild. The CSS only hides elements.
 
 ## Building from source
 
@@ -141,8 +197,27 @@ rm -rf icons/android icons/ios
     restored. Scripts keep running, so voice and notifications still work.
   - Neither touches media, WebRTC or login. The page handles drag and drop
     itself, so dropping files into a channel uploads them.
-- **IPC**: none in phase 1. The remote discord.com page cannot call any Tauri
-  command: no capability grants it access.
+- **IPC and security**: the remote discord.com page cannot call any Tauri
+  command. No capability grants a remote origin IPC access, and the features
+  above don't need it:
+  - Notifications use the engines' native interception, so no JavaScript
+    replaces `window.Notification`.
+  - The badge reads the window title the engine already reports.
+  - Push-to-talk goes one way only, from Rust to the page (`eval` of a
+    keyboard event).
+  - The opener plugin's link-click script is switched off; links are routed
+    natively.
+
+  Letting a remote origin use IPC would mean any script running on
+  discord.com (including a compromised third-party script) could call those
+  commands, so it is avoided on purpose. If a future phase needs it, the
+  capability will list only the specific commands and only
+  `https://discord.com`.
+- **Diagnostics**: set `LITECORD_LOG=1` (always on in the devtools build) to
+  log link decisions and feature start-up to `litecord.log` in the app's log
+  folder (`%LOCALAPPDATA%\io.github.litecord.desktop\logs` on Windows,
+  `~/.local/share/io.github.litecord.desktop/logs` on Linux). It never logs
+  message content or tokens.
 - **User agent**: the webview's default user agent is used. Litecord does not
   pretend to be the official client or another browser.
 
@@ -157,7 +232,14 @@ rm -rf icons/android icons/ios
 - Linux screen sharing depends on your WebKitGTK version and on
   `xdg-desktop-portal` being installed.
 - Discord may change its web app at any time; anything Litecord adds on top
-  (phase 2 CSS, for example) can break without notice.
+  (the download-prompt CSS, title-based badge, for example) can break without
+  notice.
+- Linux tray icons need a StatusNotifier/AppIndicator host (KDE, most docks;
+  GNOME needs the AppIndicator extension). Without one, closing the window
+  still hides it; launch Litecord again to bring it back.
+- Windows toasts appear as "Litecord" only for the installed app (MSI/NSIS);
+  the portable exe shows them under Windows PowerShell.
+- Global push-to-talk does not work under Wayland.
 
 ## License
 

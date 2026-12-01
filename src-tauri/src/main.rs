@@ -3,13 +3,19 @@
 
 //! Litecord: a thin native window around the official Discord web app.
 //!
-//! This file only sets up the window and its webview. It never reads or
-//! changes Discord's messages, tokens or account state.
+//! It never reads or changes Discord's messages, tokens or account state,
+//! and it does not define `window.DiscordNative` (browser mode).
 
 mod applog;
+mod badge;
+mod inject;
 mod lite;
 mod nav;
+mod notify;
 mod popup;
+mod ptt;
+mod settings;
+mod tray;
 
 use tauri::webview::{NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
@@ -17,7 +23,7 @@ use tauri_plugin_opener::OpenerExt;
 use url::Url;
 
 const START_URL: &str = "https://discord.com/app";
-const MAIN_LABEL: &str = "main";
+pub(crate) const MAIN_LABEL: &str = "main";
 
 /// Hand a URL to the operating system (default browser or mail client).
 pub(crate) fn open_external(app: &AppHandle, url: &Url) {
@@ -31,8 +37,10 @@ pub(crate) fn open_external(app: &AppHandle, url: &Url) {
 ///
 /// Navigation is restricted to Discord and its captcha providers (see
 /// `nav.rs`), so in practice only those origins can ask.
-fn permission_policy(kind: PermissionKind) -> PermissionResponse {
+fn permission_policy(kind: PermissionKind, native_notifications: bool) -> PermissionResponse {
     match kind {
+        // Web notifications are intercepted and shown natively (notify.rs).
+        PermissionKind::Notifications if native_notifications => PermissionResponse::Allow,
         PermissionKind::Microphone | PermissionKind::Camera | PermissionKind::DisplayCapture => {
             if cfg!(target_os = "linux") {
                 // WebKitGTK has no built-in prompt; if we return Default the
@@ -49,14 +57,13 @@ fn permission_policy(kind: PermissionKind) -> PermissionResponse {
     }
 }
 
-fn build_main_window(app: &tauri::App) -> tauri::Result<()> {
+fn build_main_window(app: &tauri::App, cfg: &settings::Settings) -> tauri::Result<()> {
     let start: Url = START_URL.parse().expect("valid start URL");
 
     let nav_app = app.handle().clone();
     let popup_app = app.handle().clone();
     let load_app = app.handle().clone();
 
-    #[allow(unused_mut)]
     let mut builder = WebviewWindowBuilder::new(app, MAIN_LABEL, WebviewUrl::External(start))
         .title("Discord (Lite)")
         .inner_size(1280.0, 800.0)
@@ -113,7 +120,20 @@ fn build_main_window(app: &tauri::App) -> tauri::Result<()> {
                 let _ = window.navigate(START_URL.parse().expect("valid start URL"));
             }
         })
-        .on_permission_request(|_webview, kind| permission_policy(kind));
+        .on_permission_request({
+            let notifications = cfg.native_notifications;
+            move |_webview, kind| permission_policy(kind, notifications)
+        });
+
+    if cfg.hide_download_prompts {
+        builder = builder.initialization_script(inject::hide_download_prompts_script());
+    }
+    if cfg.unread_badge {
+        let badge_app = app.handle().clone();
+        builder = builder.on_document_title_changed(move |window, title| {
+            badge::apply(&badge_app, &window, badge::parse_title(&title));
+        });
+    }
 
     // Keep cookies/localStorage in the app's own data folder. macOS ignores
     // this and always uses WKWebView's default persistent store.
@@ -137,6 +157,23 @@ fn build_main_window(app: &tauri::App) -> tauri::Result<()> {
     })?;
 
     lite::apply(&window)?;
+
+    if cfg.native_notifications {
+        notify::install(&window, app.handle())?;
+    }
+
+    // Close button hides to the tray (when there is one) instead of quitting.
+    if cfg.close_to_tray {
+        let close_app = app.handle().clone();
+        window.on_window_event(move |event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if tray::available() {
+                    api.prevent_close();
+                    tray::hide_main(&close_app);
+                }
+            }
+        });
+    }
 
     // Debug builds and the "devtools" CI artifact can open the inspector on
     // start with LITECORD_DEVTOOLS=1 (it is also reachable via right-click).
@@ -162,9 +199,21 @@ fn main() {
                 .open_js_links_on_click(false)
                 .build(),
         )
+        // A second launch just brings the running window back.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            tray::show_main(app);
+        }))
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
             applog::init(app.handle());
-            build_main_window(app)?;
+            let cfg = settings::load(app.handle());
+            build_main_window(app, &cfg)?;
+            if let Err(e) = tray::create(app.handle()) {
+                applog!("tray icon unavailable: {e}");
+            }
+            if cfg.push_to_talk.enabled {
+                ptt::register(app.handle(), &cfg.push_to_talk.shortcut);
+            }
             Ok(())
         })
         .run(tauri::generate_context!())

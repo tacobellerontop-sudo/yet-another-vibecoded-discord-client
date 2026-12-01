@@ -1,0 +1,24 @@
+/*
+ * Litecord: hide "download the desktop app" prompts in the Discord web app.
+ *
+ * Purely cosmetic. Nothing else on the page is changed.
+ *
+ * Discord's class names are generated (e.g. `listItem_c96c45`) and change
+ * between releases, so these selectors use stable-looking attributes and
+ * class-name prefixes only. They WILL break when Discord changes its UI; when
+ * a prompt reappears, inspect it with the devtools build and update the
+ * selector here. Keep each rule small and commented.
+ */
+
+/* Server list: the "Download Apps" button and its list item wrapper. */
+[data-list-item-id="guildsnav___app-download-button"],
+[class*="listItem_"]:has(> * [data-list-item-id="guildsnav___app-download-button"]),
+[class*="listItem_"]:has([data-list-item-id="guildsnav___app-download-button"]) {
+  display: none !important;
+}
+
+/* Top notice bar that links to the desktop download page. */
+[class*="notice_"]:has(a[href*="/download"]),
+[class*="notice_"]:has(a[href*="discord.com/download"]) {
+  display: none !important;
+}
