@@ -134,7 +134,29 @@ Everything else stays a logged stub, including `discord_voice`.
 | `LITECORD_SHIM=1` | **yes** | fails: stuck on "Authenticating", then retries |
 | `LITECORD_SHIM=1` + `discord_voice` absent | no: Discord says the installation is corrupt | n/a |
 
-**Conclusion:** the zstd handler is enough for Discord to start in desktop
+**Follow-up (same day):** the logs of the `discord_voice`-absent runs show
+more than the warning: Discord switched to the browser engine
+(`getUserMedia`, `RTCPeerConnection created`, then `CONNECTED` and
+`SPEAKING`), and LX confirmed it connects. The warning still appears, also
+with `discord_krisp` (asked for right after connecting) marked absent and
+noise suppression set to Standard.
+
+## Run 5: settings crash
+
+Opening User Settings in handler mode showed Discord's crash screen. The
+last calls before it were `app.getAppArch()` and
+`os.release.split(".").map(…)` on stubs; every run also logged
+`getMainArgvSync is not iterable`.
+
+Handler mode now:
+- reports `discord_voice` and `discord_krisp` missing by default (browser
+  voice);
+- answers `process.platform`, `os.release`, `os.arch`, `os.appArch` and
+  `app.getAppArch()` with the real OS values, in Node's format (`win32`,
+  `x64`, `10.0.<build>`); these describe the OS, not Discord's client;
+- returns `[]` from `processUtils.getMainArgvSync()`.
+
+**Earlier conclusion (before the follow-up):** the zstd handler is enough for Discord to start in desktop
 mode. Voice in desktop mode is driven by the native `discord_voice` engine
 and Discord does not fall back to browser WebRTC when it is missing.
 Providing that engine would mean re-implementing Discord's proprietary

@@ -32,6 +32,10 @@
  * Same Proxy and log, plus a few real answers, each one based on a call seen
  * in discovery logs (see docs/discovery.md):
  *   - erlpack is reported missing (both names), so the gateway uses JSON;
+ *   - discord_voice and discord_krisp are reported missing, so voice uses
+ *     the browser's WebRTC;
+ *   - a few plain facts about the OS (platform, arch, release) and an
+ *     empty argv, because the app splits and iterates them;
  *   - discord_zstd.createContext().decompress() really decompresses, using
  *     the vendored fzstd decoder (MIT, shim/vendor/);
  *   - features.supports(…) returns false.
@@ -72,10 +76,12 @@
   const PREFIX = "[litecord-shim]";
   const HANDLING = CONFIG.mode === "on";
   const ABSENT = Array.isArray(CONFIG.absent) ? CONFIG.absent.slice() : [];
-  // Mode "on": report erlpack as missing under both names it is requested
-  // by. Discovery run 3 showed Discord then uses JSON on the gateway.
+  // Mode "on": report these native modules as missing.
+  //   erlpack (both names): run 3, the gateway then uses JSON.
+  //   discord_voice, discord_krisp: run 4, voice then uses the browser's
+  //   WebRTC and connects; with stubs it never got past "Authenticating".
   if (HANDLING) {
-    for (const name of ["discord_erlpack", "erlpack"]) {
+    for (const name of ["discord_erlpack", "erlpack", "discord_voice", "discord_krisp"]) {
       const p = 'DiscordNative.nativeModules.requireModule("' + name + '")';
       if (!ABSENT.includes(p)) ABSENT.push(p);
     }
@@ -228,6 +234,12 @@
     // A stub is truthy, which turned on desktop-only features; one of them
     // reads a cached token from the native side. Litecord supports none.
     HANDLERS.set("DiscordNative.features.supports", () => false);
+    // Run 5: settings crashed after these returned stubs. They describe the
+    // OS Litecord runs on (filled in by Litecord), not Discord's client.
+    // getMainArgvSync is iterated ("is not iterable"): Litecord passes none.
+    const sys = CONFIG.system || {};
+    HANDLERS.set("DiscordNative.processUtils.getMainArgvSync", () => []);
+    if (sys.arch) HANDLERS.set("DiscordNative.app.getAppArch", () => sys.arch);
     if (FZSTD && typeof FZSTD.Decompress === "function") {
       const p = 'DiscordNative.nativeModules.requireModule("discord_zstd")';
       HANDLERS.set(p, () => zstd(p));
@@ -276,7 +288,7 @@
         if (prop === "toString" || prop === "valueOf") return () => "";
         const sub = path + "." + prop;
         if (assigned.has(sub)) {
-          record("get", sub, "(value set by app)");
+          record("get", sub, "(stored value)");
           return assigned.get(sub);
         }
         if (isAbsent(sub)) {
@@ -390,6 +402,17 @@
     return;
   }
 
+  if (HANDLING && CONFIG.system) {
+    const sys = CONFIG.system;
+    // Plain values the app reads (seen: process.platform, os.release,
+    // os.arch, os.appArch); served like values the app stored itself.
+    if (sys.platform) assigned.set("DiscordNative.process.platform", sys.platform);
+    if (sys.release) assigned.set("DiscordNative.os.release", sys.release);
+    if (sys.arch) {
+      assigned.set("DiscordNative.os.arch", sys.arch);
+      assigned.set("DiscordNative.os.appArch", sys.arch);
+    }
+  }
   window.DiscordNative = node("DiscordNative", false);
   record(
     "shim",

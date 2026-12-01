@@ -80,7 +80,10 @@ pub fn absent_paths() -> Vec<String> {
 
 /// The shim script with its configuration filled in.
 pub fn script(mode: Mode, absent: &[String]) -> String {
-    let config = serde_json::json!({ "mode": mode, "absent": absent });
+    let mut config = serde_json::json!({ "mode": mode, "absent": absent });
+    if mode == Mode::On {
+        config["system"] = system_info();
+    }
     let script = SCRIPT.replacen(CONFIG_SLOT, &config.to_string(), 1);
     if mode != Mode::On {
         return script;
@@ -93,6 +96,43 @@ pub fn script(mode: Mode, absent: &[String]) -> String {
          return module.exports; }})()"
     );
     script.replacen(FZSTD_SLOT, &fzstd, 1)
+}
+
+/// Facts about this machine for handler mode, in the form Node.js reports
+/// them (`process.platform`, `os.arch()`, `os.release()`), because the app
+/// splits and compares them (discovery run 5: settings crashed on stubs).
+/// Nothing here describes Discord's client, only the OS Litecord runs on.
+fn system_info() -> serde_json::Value {
+    let platform = match std::env::consts::OS {
+        "windows" => "win32",
+        "macos" => "darwin",
+        other => other,
+    };
+    let arch = match std::env::consts::ARCH {
+        "x86_64" => "x64",
+        "x86" => "ia32",
+        "aarch64" => "arm64",
+        other => other,
+    };
+    serde_json::json!({ "platform": platform, "arch": arch, "release": os_release() })
+}
+
+#[cfg(windows)]
+fn os_release() -> String {
+    let v = windows_version::OsVersion::current();
+    format!("{}.{}.{}", v.major, v.minor, v.build)
+}
+
+#[cfg(target_os = "linux")]
+fn os_release() -> String {
+    std::fs::read_to_string("/proc/sys/kernel/osrelease")
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default()
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+fn os_release() -> String {
+    String::new()
 }
 
 struct LogFile(Mutex<Option<PathBuf>>);
@@ -205,5 +245,7 @@ mod tests {
         let on = script(Mode::On, &[]);
         assert!(!on.contains(FZSTD_SLOT));
         assert!(on.contains("_e.Decompress=I"));
+        assert!(on.contains(r#""system":{"arch":"#));
+        assert!(!discover.contains(r#""system""#));
     }
 }

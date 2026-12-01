@@ -32,9 +32,9 @@ Development happens in phases:
    native notifications, unread badge, global push-to-talk.
 3. **Discover-mode `DiscordNative` shim** (done): `LITECORD_SHIM=discover`
    logs what the web app asks for.
-4. **Real `DiscordNative` handlers** (done, experimental): `LITECORD_SHIM=1`
-   gets Discord running in desktop mode, but voice doesn't work there (it
-   needs Discord's native voice engine). Browser mode stays the default.
+4. **Real `DiscordNative` handlers** (experimental): `LITECORD_SHIM=1`
+   gets Discord running in desktop mode, with voice through the browser
+   engine. Browser mode stays the default.
 
 ## Platform webviews
 
@@ -149,7 +149,7 @@ discovery showed Discord can't start without.
 | --- | --- |
 | nothing (default) | No shim. Browser mode. |
 | `LITECORD_SHIM=discover` or `--shim=discover` | Proxy `DiscordNative` that logs every access and returns harmless stubs. |
-| `LITECORD_SHIM=1` or `--shim` | Handler mode: discover mode plus real answers for gateway decompression (`discord_zstd`), erlpack reported missing (JSON gateway) and `features.supports` → `false`. Everything else is still a logged stub. |
+| `LITECORD_SHIM=1` or `--shim` | Handler mode: discover mode plus real answers for gateway decompression (`discord_zstd`), erlpack, `discord_voice` and `discord_krisp` reported missing (JSON gateway, browser voice), `features.supports` → `false`, and the OS platform/arch/release. Everything else is still a logged stub. |
 | `LITECORD_SHIM_ABSENT=<path>[,<path>…]` | Paths from the log that should be *missing*: a property reads as `undefined`, a call throws (like a missing native module). |
 
 Quit Litecord from the tray first: a second launch only brings the running
@@ -223,10 +223,10 @@ in the file.
 `docs/discovery.md` keeps the findings from real runs. So far: in desktop
 mode Discord's gateway falls back to JSON without `erlpack`, but needs a
 working `discord_zstd`, and the voice engine is the native `discord_voice`
-module. With handler mode Discord starts, but voice stays stuck on
-"Authenticating"; with `discord_voice` marked absent Discord reports a
-corrupt installation instead of falling back to WebRTC. **Use browser mode
-(no shim) for voice.** Handler mode provides zstd through the vendored, MIT-licensed
+module. Handler mode reports that module missing, so Discord uses the
+browser's WebRTC for voice (it connects, but Discord shows a warning about
+a corrupt installation). Browser mode (no shim) remains the safest choice
+for voice. Handler mode provides zstd through the vendored, MIT-licensed
 [fzstd](https://github.com/101arrowz/fzstd) decoder (`shim/vendor/`); it is
 only injected in handler mode.
 
