@@ -128,9 +128,42 @@ Litecord after editing.
   "openDiscordLinks": false,
   "pushToTalk": { "enabled": false, "shortcut": "F13" },
   "mods": { "enabled": false },
-  "plugins": { "inviteServer": false }
+  "plugins": { "inviteServer": false },
+  "performance": {
+    "pauseWhenHidden": true,
+    "trimWhenUnfocused": false,
+    "hardwareAcceleration": true,
+    "extraBrowserArgs": ""
+  }
 }
 ```
+
+See [Memory use](#memory-use) for what the `performance` keys do.
+
+### Memory use
+
+Most of Litecord's memory is Discord's own web app: on Windows the WebView2
+renderer that runs discord.com is typically 300-450 MB, the same as a
+discord.com tab in Edge. Litecord itself is a few MB. A shell can't shrink
+Discord's JavaScript, so the levers here mostly help while Litecord is in the
+background.
+
+| Setting | Default | What it does | Cost |
+| --- | --- | --- | --- |
+| `pauseWhenHidden` | on | While minimized or in the tray, tells WebView2 the page is hidden ([Microsoft's recommendation](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/winrt/microsoft_web_webview2_core/corewebview2controller)), so it throttles animations and purges caches. The memory target is also set to "low" then. | None expected: voice, notifications and the badge keep working, like a background browser tab. |
+| `trimWhenUnfocused` | off | Windows: memory target "low" after the window has been unfocused for 2 minutes, even if it's still on screen. | The first click or scroll after that can stutter while memory is paged back in. |
+| `hardwareAcceleration` | on | `false` turns the GPU off (`--disable-gpu` on Windows, WebKit's "never" policy on Linux). The GPU process shrinks. | More CPU; video, Go Live and screen share get noticeably heavier. Microsoft advises against it except for troubleshooting. |
+| `extraBrowserArgs` | `""` | Windows: extra Chromium switches for experiments, e.g. `"--js-flags=--optimize-for-size"`. `--disable-features=` lists are merged with Litecord's own. | Unsupported switches can break things; empty it to go back. |
+
+The memory target "low" works partly by paging memory out to disk, so Task
+Manager's default *Memory* column (private working set) drops more than the
+memory actually committed. To compare fairly, add the *Commit size* column
+(right-click a column header → *Select columns*, on the *Details* tab).
+
+Discord's own settings also matter, since they change what the page keeps in
+memory: *Accessibility → Reduced motion*, turning off GIF autoplay, animated
+emoji and stickers, and *Chat → link previews*. Reloading the page (Ctrl+R)
+gives back memory Discord has piled up over a long session.
 
 ### Push-to-talk
 
@@ -500,10 +533,12 @@ rm -rf icons/android icons/ios
   - Linux (WebKitGTK): cache model set to *document browser* (a moderate
     cache instead of WebKit's default, largest *web browser* model), and the
     back/forward page cache is off, since Discord is a single-page app.
-  - Windows (WebView2): while the window is minimized, the webview's
-    [memory usage target](https://learn.microsoft.com/microsoft-edge/webview2/reference/win32/icorewebview2_19)
-    is set to *low* so it trims memory; it goes back to *normal* when
-    restored. Scripts keep running, so voice and notifications still work.
+  - Windows (WebView2): while the window is minimized or in the tray, the
+    webview's [memory usage target](https://learn.microsoft.com/microsoft-edge/webview2/reference/win32/icorewebview2_19)
+    is set to *low* and the controller's `IsVisible` to false, so the page
+    is throttled like a background tab; both go back when restored. Scripts
+    keep running, so voice and notifications still work. Optional settings
+    are under [Memory use](#memory-use).
   - Neither touches media, WebRTC or login. The page handles drag and drop
     itself, so dropping files into a channel uploads them.
 - **IPC and security**: by default the remote discord.com page cannot call any
