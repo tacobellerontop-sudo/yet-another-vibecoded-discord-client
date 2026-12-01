@@ -78,3 +78,14 @@ phase 1).
 
 The shim now has a safety net: if Discord's UI hasn't rendered 30 s after
 start, it logs `boot failed` and reloads once in browser mode.
+
+## Plan for run 3
+
+LX chose to try real gateway modules. Before implementing anything, run 3
+finds out what the app calls on the zstd context (run 1 only showed
+`createContext()`, because the connection never got data):
+
+- `discord_erlpack` and `erlpack` both absent, to see whether the app falls
+  back to JSON encoding;
+- `discord_zstd` left as a stub, so its later calls (and the type and size
+  of their binary arguments) are logged.

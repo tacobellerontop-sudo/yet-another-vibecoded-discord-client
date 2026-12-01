@@ -124,6 +124,13 @@
     if (t === "number" || t === "boolean") return String(v);
     if (t === "function") return "<function>";
     if (Array.isArray(v)) return "<array len=" + v.length + ">";
+    // Binary data: type and size only, never the bytes.
+    if (v instanceof ArrayBuffer) return "<ArrayBuffer len=" + v.byteLength + ">";
+    if (ArrayBuffer.isView(v)) {
+      const name = (v.constructor && v.constructor.name) || "TypedArray";
+      return "<" + name + " len=" + v.byteLength + ">";
+    }
+    if (typeof Blob !== "undefined" && v instanceof Blob) return "<Blob len=" + v.size + ">";
     if (t === "object") {
       if (depth) return "<object>";
       let keys = [];
