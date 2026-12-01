@@ -15,6 +15,7 @@ mod lite;
 mod mods;
 mod nav;
 mod notify;
+mod plugins;
 mod popup;
 mod ptt;
 mod settings;
@@ -62,7 +63,7 @@ fn permission_policy(kind: PermissionKind, native_notifications: bool) -> Permis
 }
 
 /// Show a Discord link the OS handed to an already running Litecord.
-fn open_link_in_window(app: &AppHandle, url: Url) {
+pub(crate) fn open_link_in_window(app: &AppHandle, url: Url) {
     tray::show_main(app);
     if let Some(w) = app.get_webview_window(MAIN_LABEL) {
         applog!("opening Discord link: {url}");
@@ -261,6 +262,11 @@ fn main() {
                 }
                 None => START_URL.parse().expect("valid start URL"),
             };
+            // Optional plugins, registered before the window is built so
+            // their init scripts reach it.
+            if cfg.plugins.invite_server {
+                app.handle().plugin(plugins::invite_server::init())?;
+            }
             build_main_window(app, &cfg, shim::mode(), start)?;
             // Claim or release discord:// to match the setting (also keeps the
             // registration pointing at this exe after it moved or updated).

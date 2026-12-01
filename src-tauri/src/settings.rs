@@ -29,6 +29,16 @@ pub struct Settings {
     pub push_to_talk: PushToTalk,
     /// Client mods from the mods folder (see `mods.rs`). Off by default.
     pub mods: Mods,
+    /// Optional plugins (see `plugins/`). All off by default.
+    pub plugins: Plugins,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Plugins {
+    /// Answer Discord's local RPC ports so discord.com in the browser can
+    /// hand invites to Litecord (`plugins/invite_server.rs`).
+    pub invite_server: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -57,6 +67,7 @@ impl Default for Settings {
             open_discord_links: false,
             push_to_talk: PushToTalk::default(),
             mods: Mods::default(),
+            plugins: Plugins::default(),
         }
     }
 }
@@ -182,5 +193,6 @@ mod tests {
         assert!(s.hide_download_prompts);
         assert!(!s.open_discord_links);
         assert!(!s.mods.enabled);
+        assert!(!s.plugins.invite_server);
     }
 }

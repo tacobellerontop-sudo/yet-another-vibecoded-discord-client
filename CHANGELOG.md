@@ -16,6 +16,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and Discord links followed from other sites, to Litecord. A bookmarklet in
   the README does the same on demand. CI uploads the extension as
   `litecord-browser-extension`.
+- Optional plugins (tray *Plugins* menu, `"plugins"` in settings.json, all
+  off by default). First plugin: the invite server, which answers Discord's
+  local RPC ports (highest free of 6463-6472, so the official app keeps
+  priority) for discord.com pages only, so browser invite pages open in
+  Litecord without an extension.
 
 ### Added (client mod loader, opt-in)
 - Mods folder next to `settings.json`: `.js` and `.css` files are injected

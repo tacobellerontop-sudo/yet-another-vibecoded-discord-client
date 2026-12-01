@@ -32,6 +32,7 @@ url = "2"
 ureq = { version = "3", features = ["platform-verifier"] }
 sha2 = "0.11"
 base64 = "0.23"
+tungstenite = { version = "0.27", default-features = false, features = ["handshake"] }
 
 # WebKitGTK disables getUserMedia/WebRTC by default; we need the settings API
 # to switch them on. Same major version as the one wry/tauri uses.

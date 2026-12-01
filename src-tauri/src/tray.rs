@@ -101,6 +101,19 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
             &MenuItem::with_id(app, "restart", "Restart Litecord", true, None::<&str>)?,
         ],
     )?;
+    let plugins_menu = Submenu::with_items(
+        app,
+        "Plugins",
+        true,
+        &[&CheckMenuItem::with_id(
+            app,
+            "plugin-invite-server",
+            "Browser \u{201c}Open in app\u{201d} server (restarts)",
+            true,
+            settings::load(app).plugins.invite_server,
+            None::<&str>,
+        )?],
+    )?;
     let menu = Menu::with_items(
         app,
         &[
@@ -108,6 +121,7 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
             &links_item,
             &settings_item,
             &mods_menu,
+            &plugins_menu,
             &sep,
             &quit,
         ],
@@ -165,6 +179,19 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
             },
             "mods-corrode" => install_mod(app, Known::Corrode),
             "mods-vencord" => install_mod(app, Known::Vencord),
+            "plugin-invite-server" => {
+                let on = !settings::load(app).plugins.invite_server;
+                match settings::update(app, |s| s.plugins.invite_server = on) {
+                    Ok(()) => {
+                        applog!(
+                            "invite server plugin: turned {} from the tray",
+                            if on { "on" } else { "off" }
+                        );
+                        app.restart();
+                    }
+                    Err(e) => tell(app, "Couldn't change the plugin setting", &e),
+                }
+            }
             "restart" => app.restart(),
             "quit" => app.exit(0),
             _ => {}

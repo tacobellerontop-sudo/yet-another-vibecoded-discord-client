@@ -93,7 +93,7 @@ webview's WebRTC.
 | Feature | How |
 | --- | --- |
 | Hide "Download apps" prompts | `shim/hide-download-prompts.css`, injected on discord.com pages only |
-| Tray icon | Left click (Windows) shows/hides the window; menu: *Show / Hide*, *Open Discord links in Litecord*, *Edit settings…*, *Mods* (see [Client mods](#client-mods-opt-in)), *Quit Litecord*. Closing the window hides it to the tray. |
+| Tray icon | Left click (Windows) shows/hides the window; menu: *Show / Hide*, *Open Discord links in Litecord*, *Edit settings…*, *Mods* (see [Client mods](#client-mods-opt-in)), *Plugins*, *Quit Litecord*. Closing the window hides it to the tray. |
 | Native notifications | The page's normal web notifications are intercepted by the webview engine (WebKitGTK `show-notification`, WebView2 `NotificationReceived`) and shown as OS notifications. Clicking one brings the window back and opens the conversation. |
 | Unread badge | Parsed from the page title (`(3) Discord …` = 3 mentions, `• Discord …` = unread). Linux: launcher badge (KDE, Ubuntu dock and other Unity-API docks). Windows: taskbar overlay icon. Both: tray icon dot and tooltip. |
 | Global push-to-talk | A global shortcut whose presses and releases are forwarded to the page as key events. Off by default. |
@@ -118,7 +118,8 @@ Litecord after editing.
   "unreadBadge": true,
   "openDiscordLinks": false,
   "pushToTalk": { "enabled": false, "shortcut": "F13" },
-  "mods": { "enabled": false }
+  "mods": { "enabled": false },
+  "plugins": { "inviteServer": false }
 }
 ```
 
@@ -176,6 +177,36 @@ Things to know:
 - On Linux this writes `~/.local/share/applications/<app id>.discord-links.desktop`
   and sets it as the default with `xdg-mime`. AppImages are registered with
   the AppImage's own path.
+
+#### From the browser: invite server plugin (no extension needed)
+
+Tray → *Plugins* → *Browser "Open in app" server* (Litecord restarts), or
+`"plugins": { "inviteServer": true }` in `settings.json`. Off by default.
+
+Discord's web pages look for a desktop app by connecting to
+`ws://127.0.0.1:6463`–`6472` (Discord's local RPC). With the plugin on,
+Litecord answers there, so a discord.com invite page in any browser hands the
+invite to the Litecord window instead of offering *Download App*. "Open in
+app" on channel links works the same way. Litecord has to be running (it can
+sit in the tray); this doesn't need *Open Discord links in Litecord*.
+
+- **Next to the official app**: Litecord takes the highest free port (6472
+  downwards) and the official app the lowest, and browsers try 6463 first.
+  With both running the official app keeps getting the invites, whichever
+  started first, and neither fails to start. Quit the official app if you
+  want invites in Litecord.
+- **What it answers**: only *open this invite / template / channel*
+  (`INVITE_BROWSER`, `GUILD_TEMPLATE_BROWSER`, `DEEP_LINK` to a channel).
+  Everything else, such as game activity, gets an error. It's the same
+  protocol the open-source [arRPC](https://github.com/OpenAsar/arrpc) project
+  answers for Vesktop.
+- **Safety**: it listens on 127.0.0.1 only, accepts connections only from
+  `https://discord.com` (and ptb/canary) pages, never sees your Discord login,
+  and only opens `https://discord.com` pages. Litecord's own window is kept
+  from connecting to it, so invites opened inside Litecord behave as before.
+- Newer Chrome and Edge versions may ask once whether discord.com may "access
+  other apps and services on this device" (local network access). Allow it,
+  as you would for the official app.
 
 #### From the browser: extension or bookmarklet
 
