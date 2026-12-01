@@ -1,6 +1,6 @@
 [package]
 name = "litecord"
-version = "0.1.0"
+version = "1.0.0"
 description = "Lightweight desktop shell for the Discord web app (unofficial)"
 authors = ["Litecord contributors"]
 license = "MIT"
