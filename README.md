@@ -224,8 +224,8 @@ in the file.
 mode Discord's gateway falls back to JSON without `erlpack`, but needs a
 working `discord_zstd`, and the voice engine is the native `discord_voice`
 module. Handler mode reports that module missing, so Discord uses the
-browser's WebRTC for voice (it connects, but Discord shows a warning about
-a corrupt installation). Browser mode (no shim) remains the safest choice
+browser's WebRTC for voice. Discord then shows a red "corrupt installation"
+notice bar, which handler mode hides (it matches the English wording). Browser mode (no shim) remains the safest choice
 for voice. Handler mode provides zstd through the vendored, MIT-licensed
 [fzstd](https://github.com/101arrowz/fzstd) decoder (`shim/vendor/`); it is
 only injected in handler mode.

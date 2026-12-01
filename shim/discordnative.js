@@ -38,7 +38,9 @@
  *     empty argv, because the app splits and iterates them;
  *   - discord_zstd.createContext().decompress() really decompresses, using
  *     the vendored fzstd decoder (MIT, shim/vendor/);
- *   - features.supports(…) returns false.
+ *   - features.supports(…) returns false;
+ *   - the "corrupt installation" notice bar that a missing discord_voice
+ *     causes is hidden.
  * Everything else is still a logged stub.
  *
  * Simulating a missing native module: LITECORD_SHIM_ABSENT is a
@@ -414,6 +416,32 @@
     }
   }
   window.DiscordNative = node("DiscordNative", false);
+
+  // Handler mode reports discord_voice missing on purpose, so Discord shows
+  // a red notice bar saying the installation is corrupt (runs 4-5). Hide
+  // only that bar: elements whose class names it a notice and whose own
+  // text mentions a corrupt installation. Nothing else on the page is read.
+  if (HANDLING) {
+    const CORRUPT = /corrupt/i;
+    let pending = false;
+    const sweep = () => {
+      pending = false;
+      for (const el of document.querySelectorAll('[class*="notice_"]')) {
+        if (el.dataset.litecordHidden) continue;
+        if (CORRUPT.test(el.textContent || "")) {
+          el.dataset.litecordHidden = "1";
+          el.style.setProperty("display", "none", "important");
+          record("shim", "hid notice", "corrupt-installation bar");
+        }
+      }
+    };
+    new MutationObserver(() => {
+      if (!pending) {
+        pending = true;
+        requestAnimationFrame(sweep);
+      }
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  }
   record(
     "shim",
     "installed",
