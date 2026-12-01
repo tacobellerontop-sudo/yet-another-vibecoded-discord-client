@@ -6,8 +6,10 @@
 //! This file only sets up the window and its webview. It never reads or
 //! changes Discord's messages, tokens or account state.
 
+mod applog;
 mod lite;
 mod nav;
+mod popup;
 
 use tauri::webview::{NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
@@ -18,9 +20,10 @@ const START_URL: &str = "https://discord.com/app";
 const MAIN_LABEL: &str = "main";
 
 /// Hand a URL to the operating system (default browser or mail client).
-fn open_external(app: &AppHandle, url: &Url) {
-    if let Err(e) = app.opener().open_url(url.as_str(), None::<&str>) {
-        eprintln!("[litecord] could not open {url} externally: {e}");
+pub(crate) fn open_external(app: &AppHandle, url: &Url) {
+    match app.opener().open_url(url.as_str(), None::<&str>) {
+        Ok(()) => applog!("opened in system browser: {url}"),
+        Err(e) => applog!("could not open {url} externally: {e}"),
     }
 }
 
@@ -73,19 +76,28 @@ fn build_main_window(app: &tauri::App) -> tauri::Result<()> {
             // WebView2 only reports main-frame navigations here, so on
             // Windows we can send non-Discord pages straight to the browser.
             if cfg!(windows) && matches!(url.scheme(), "http" | "https") && !nav::is_in_app(url) {
+                applog!("navigation leaves Discord: {url}");
                 open_external(&nav_app, url);
                 return false;
             }
             true
         })
         // window.open() and target=_blank links.
-        .on_new_window(move |url, _features| match nav::decide_top_level(&url) {
-            nav::Decision::InApp => NewWindowResponse::Allow,
-            nav::Decision::External => {
-                open_external(&popup_app, &url);
-                NewWindowResponse::Deny
+        .on_new_window(move |url, features| {
+            let decision = nav::decide_top_level(&url);
+            applog!("new window: {url} -> {decision:?}");
+            match decision {
+                nav::Decision::InApp => NewWindowResponse::Allow,
+                nav::Decision::External => {
+                    open_external(&popup_app, &url);
+                    NewWindowResponse::Deny
+                }
+                // window.open() with no URL yet; the address is set later.
+                nav::Decision::Block if url.as_str() == "about:blank" => {
+                    popup::catch_blank(&popup_app, features)
+                }
+                nav::Decision::Block => NewWindowResponse::Deny,
             }
-            nav::Decision::Block => NewWindowResponse::Deny,
         })
         // Main-frame fallback for macOS/Linux, where on_navigation can't tell
         // the main frame from an iframe: if the top-level page leaves Discord,
@@ -96,6 +108,7 @@ fn build_main_window(app: &tauri::App) -> tauri::Result<()> {
             }
             let url = payload.url();
             if matches!(url.scheme(), "http" | "https") && !nav::is_in_app(url) {
+                applog!("main frame left Discord: {url}");
                 open_external(&load_app, url);
                 let _ = window.navigate(START_URL.parse().expect("valid start URL"));
             }
@@ -140,8 +153,17 @@ fn build_main_window(app: &tauri::App) -> tauri::Result<()> {
 
 fn main() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
+        // Only the Rust API is used. Its default click-interception script is
+        // switched off: it would inject JS into discord.com and route link
+        // clicks through IPC, which the remote page is (correctly) not
+        // allowed to call, so the links did nothing.
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         .setup(|app| {
+            applog::init(app.handle());
             build_main_window(app)?;
             Ok(())
         })

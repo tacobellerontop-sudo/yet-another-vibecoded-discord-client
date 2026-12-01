@@ -27,5 +27,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - HTML5 drag and drop is handled by the page, so files can be dropped into
   Discord to upload them.
 
+### Fixed
+- Links to outside sites did nothing. The opener plugin's default click script
+  intercepted them and tried an IPC call the remote page can't make; it is now
+  off, so links go through the native new-window path to the system browser.
+- `window.open()` popups that start blank and set their address afterwards
+  are now caught and sent to the browser too.
+
+### Added (diagnostics)
+- `LITECORD_LOG=1` (always on in the devtools build) writes link decisions to
+  `litecord.log` in the app's log folder.
+
 ### Changed
 - macOS is paused for now: removed from the CI matrix and the docs.
