@@ -9,6 +9,7 @@
 mod applog;
 mod badge;
 mod inject;
+mod links;
 mod lite;
 mod nav;
 mod notify;
@@ -58,13 +59,23 @@ fn permission_policy(kind: PermissionKind, native_notifications: bool) -> Permis
     }
 }
 
+/// Show a Discord link the OS handed to an already running Litecord.
+fn open_link_in_window(app: &AppHandle, url: Url) {
+    tray::show_main(app);
+    if let Some(w) = app.get_webview_window(MAIN_LABEL) {
+        applog!("opening Discord link: {url}");
+        if let Err(e) = w.navigate(url) {
+            applog!("could not open Discord link: {e}");
+        }
+    }
+}
+
 fn build_main_window(
     app: &tauri::App,
     cfg: &settings::Settings,
     shim_mode: shim::Mode,
+    start: Url,
 ) -> tauri::Result<()> {
-    let start: Url = START_URL.parse().expect("valid start URL");
-
     let nav_app = app.handle().clone();
     let popup_app = app.handle().clone();
     let load_app = app.handle().clone();
@@ -212,16 +223,33 @@ fn main() {
                 .open_js_links_on_click(false)
                 .build(),
         )
-        // A second launch just brings the running window back.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            tray::show_main(app);
-        }))
+        // A second launch brings the running window back. When it was
+        // started for a Discord link (discord://… or a discord.com URL),
+        // that page is opened in the window.
+        .plugin(tauri_plugin_single_instance::init(
+            |app, args, _cwd| match links::from_args(&args) {
+                Some(url) => open_link_in_window(app, url),
+                None => tray::show_main(app),
+            },
+        ))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![shim::shim_log])
         .setup(|app| {
             applog::init(app.handle());
             let cfg = settings::load(app.handle());
-            build_main_window(app, &cfg, shim::mode())?;
+            let args: Vec<String> = std::env::args().collect();
+            let start = match links::from_args(&args) {
+                Some(url) => {
+                    applog!("started for Discord link: {url}");
+                    url
+                }
+                None => START_URL.parse().expect("valid start URL"),
+            };
+            build_main_window(app, &cfg, shim::mode(), start)?;
+            // Claim or release discord:// to match the setting (also keeps the
+            // registration pointing at this exe after it moved or updated).
+            #[cfg(any(windows, target_os = "linux"))]
+            let _ = links::apply(app.handle(), cfg.open_discord_links);
             if let Err(e) = tray::create(app.handle()) {
                 applog!("tray icon unavailable: {e}");
             }

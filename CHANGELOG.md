@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (Discord links)
+- Opt-in `discord://` link handler: tray → *Open Discord links in Litecord*
+  (or `"openDiscordLinks": true`) makes browser "Open in app" and other
+  `discord://` links open in the Litecord window. The previous handler (for
+  example the official client) is remembered and put back when turned off.
+- A `discord.com` / `discord.gg` URL passed on the command line opens that
+  page, in the running window if Litecord is already open.
+
 ### Added (phase 4: DiscordNative handlers)
 - Windows artifacts include `.bat` launchers for normal, shim and discover
   mode.

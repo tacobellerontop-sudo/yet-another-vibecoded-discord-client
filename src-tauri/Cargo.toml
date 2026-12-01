@@ -41,6 +41,8 @@ webkit2gtk = { version = "3", features = ["v2_40"] }
 webview2-com = "0.39"
 windows-core = "0.62"
 windows-version = "0.1.7"
+# Registers discord:// for the current user (see src/links.rs).
+windows-registry = "0.6"
 
 [profile.release]
 opt-level = "s"

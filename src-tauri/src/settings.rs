@@ -23,6 +23,9 @@ pub struct Settings {
     pub native_notifications: bool,
     /// Show the mention count on the taskbar / launcher and tray icon.
     pub unread_badge: bool,
+    /// Make Litecord the handler for `discord://` links (browser "Open in
+    /// app"). Off by default because the official client uses it too.
+    pub open_discord_links: bool,
     pub push_to_talk: PushToTalk,
 }
 
@@ -42,6 +45,7 @@ impl Default for Settings {
             hide_download_prompts: true,
             native_notifications: true,
             unread_badge: true,
+            open_discord_links: false,
             push_to_talk: PushToTalk::default(),
         }
     }
@@ -103,6 +107,30 @@ pub fn load<R: Runtime>(app: &AppHandle<R>) -> Settings {
     settings
 }
 
+/// Change one top-level key in settings.json, keeping everything else in the
+/// file (including keys this version doesn't know) as it is.
+pub fn set_value<R: Runtime>(
+    app: &AppHandle<R>,
+    key: &str,
+    value: serde_json::Value,
+) -> Result<(), String> {
+    let p = path(app).ok_or("no config folder")?;
+    let mut doc = match std::fs::read_to_string(&p) {
+        Ok(s) => serde_json::from_str::<serde_json::Value>(&s)
+            .map_err(|e| format!("{} is not valid JSON: {e}", p.display()))?,
+        Err(_) => serde_json::to_value(Settings::default()).map_err(|e| e.to_string())?,
+    };
+    let obj = doc
+        .as_object_mut()
+        .ok_or_else(|| format!("{} is not a JSON object", p.display()))?;
+    obj.insert(key.to_string(), value);
+    if let Some(dir) = p.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let json = serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?;
+    std::fs::write(&p, json + "\n").map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -114,5 +142,6 @@ mod tests {
         assert_eq!(s.push_to_talk.shortcut, "F13");
         assert!(s.close_to_tray);
         assert!(s.hide_download_prompts);
+        assert!(!s.open_discord_links);
     }
 }

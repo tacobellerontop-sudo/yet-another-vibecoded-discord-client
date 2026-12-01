@@ -3,13 +3,13 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::badge::{self, Unread};
-use crate::{applog, settings, MAIN_LABEL};
+use crate::{applog, links, settings, MAIN_LABEL};
 
 const TRAY_ID: &str = "litecord-tray";
 static TRAY_OK: AtomicBool = AtomicBool::new(false);
@@ -56,8 +56,18 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;
     let settings_item = MenuItem::with_id(app, "settings", "Edit settings…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Litecord", true, None::<&str>)?;
+    // Ticked when discord:// links open this copy of Litecord right now, so
+    // it also shows when the official client has taken them back.
+    let links_item = CheckMenuItem::with_id(
+        app,
+        "discord-links",
+        "Open Discord links in Litecord",
+        cfg!(any(windows, target_os = "linux")),
+        links::is_registered(app),
+        None::<&str>,
+    )?;
     let sep = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&toggle, &settings_item, &sep, &quit])?;
+    let menu = Menu::with_items(app, &[&toggle, &links_item, &settings_item, &sep, &quit])?;
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip("Discord (Lite)")
@@ -65,8 +75,18 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         // Left click toggles the window (Windows); the menu is on right click.
         // Linux tray hosts always show the menu and don't report clicks.
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id().as_ref() {
+        .on_menu_event(move |app, event| match event.id().as_ref() {
             "toggle" => toggle_main(app),
+            "discord-links" => {
+                let want = !links::is_registered(app);
+                let result = links::apply(app, want).and_then(|()| {
+                    settings::set_value(app, "openDiscordLinks", serde_json::Value::Bool(want))
+                });
+                if let Err(e) = result {
+                    applog!("could not change discord:// handler: {e}");
+                }
+                let _ = links_item.set_checked(links::is_registered(app));
+            }
             "settings" => {
                 if let Some(p) = settings::path(app) {
                     if let Err(e) = app.opener().open_path(p.to_string_lossy(), None::<&str>) {
