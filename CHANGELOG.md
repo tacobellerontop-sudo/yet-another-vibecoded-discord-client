@@ -5,6 +5,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- Windows: while Litecord is minimized or hidden in the tray, the WebView2
+  page is now marked hidden (as Microsoft recommends), so it throttles
+  animations and purges caches, on top of the "low" memory target it already
+  used. Voice and notifications keep running. `performance.pauseWhenHidden`
+  turns this off.
+
+### Added
+- `performance` settings: `trimWhenUnfocused` (Windows, off by default) trims
+  memory after the window has been unfocused for 2 minutes;
+  `hardwareAcceleration` (on by default) can turn the GPU off on Windows and
+  Linux; `extraBrowserArgs` (Windows) passes extra Chromium switches for
+  experiments. See "Memory use" in the README.
+
 ## [1.0.0] - 2026-12-01
 
 First release. Litecord opens the official Discord web app in your

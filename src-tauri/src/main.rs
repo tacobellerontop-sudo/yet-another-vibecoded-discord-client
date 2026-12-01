@@ -178,6 +178,15 @@ fn build_main_window(
         builder = builder.data_directory(dir);
     }
 
+    // WebView2 switches (GPU off, experiments). Popups share this
+    // environment, so they get the same ones.
+    #[cfg(windows)]
+    {
+        let args = lite::browser_args(&cfg.performance);
+        applog!("webview2 args: {args}");
+        builder = builder.additional_browser_args(&args);
+    }
+
     let window = builder.build()?;
 
     #[cfg(target_os = "linux")]
@@ -191,7 +200,7 @@ fn build_main_window(
         }
     })?;
 
-    lite::apply(&window)?;
+    lite::apply(&window, &cfg.performance)?;
 
     if cfg.native_notifications {
         notify::install(&window, app.handle())?;

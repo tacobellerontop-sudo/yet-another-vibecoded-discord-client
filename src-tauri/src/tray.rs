@@ -40,16 +40,14 @@ pub fn show_main<R: Runtime>(app: &AppHandle<R>) {
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();
-        #[cfg(windows)]
-        crate::lite::set_webview2_memory_target(&w, true);
+        crate::lite::set_hidden(&w, false);
     }
 }
 
 pub fn hide_main<R: Runtime>(app: &AppHandle<R>) {
     if let Some(w) = app.get_webview_window(MAIN_LABEL) {
         let _ = w.hide();
-        #[cfg(windows)]
-        crate::lite::set_webview2_memory_target(&w, false);
+        crate::lite::set_hidden(&w, true);
     }
 }
 

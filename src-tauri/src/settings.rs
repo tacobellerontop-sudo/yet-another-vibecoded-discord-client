@@ -31,6 +31,36 @@ pub struct Settings {
     pub mods: Mods,
     /// Optional plugins (see `plugins/`). All off by default.
     pub plugins: Plugins,
+    /// Memory and GPU trade-offs (see `lite.rs`).
+    pub performance: Performance,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Performance {
+    /// Tell the webview the page is hidden while Litecord is minimized or in
+    /// the tray, so it can throttle the page and drop caches. On by default.
+    pub pause_when_hidden: bool,
+    /// Also ask WebView2 to trim memory after the window has been unfocused
+    /// (but still visible) for a while. Windows only, off by default.
+    pub trim_when_unfocused: bool,
+    /// Use the GPU for drawing the page. Turning it off saves some memory in
+    /// the GPU process but costs CPU, especially for video and screen share.
+    pub hardware_acceleration: bool,
+    /// Extra Chromium switches for WebView2, for experiments. Windows only.
+    /// `--disable-features=` lists are merged with Litecord's own.
+    pub extra_browser_args: String,
+}
+
+impl Default for Performance {
+    fn default() -> Self {
+        Self {
+            pause_when_hidden: true,
+            trim_when_unfocused: false,
+            hardware_acceleration: true,
+            extra_browser_args: String::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -68,6 +98,7 @@ impl Default for Settings {
             push_to_talk: PushToTalk::default(),
             mods: Mods::default(),
             plugins: Plugins::default(),
+            performance: Performance::default(),
         }
     }
 }
@@ -194,5 +225,9 @@ mod tests {
         assert!(!s.open_discord_links);
         assert!(!s.mods.enabled);
         assert!(!s.plugins.invite_server);
+        assert!(s.performance.pause_when_hidden);
+        assert!(!s.performance.trim_when_unfocused);
+        assert!(s.performance.hardware_acceleration);
+        assert!(s.performance.extra_browser_args.is_empty());
     }
 }
