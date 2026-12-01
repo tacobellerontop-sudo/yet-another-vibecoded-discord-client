@@ -109,7 +109,17 @@ jobs:
           if [ "${{ matrix.variant }}" = "devtools" ]; then
             args+=(--features devtools --config src-tauri/tauri.devtools.conf.json)
           fi
-          npx --yes "@tauri-apps/cli@${TAURI_CLI_VERSION}" build "${args[@]}"
+          # The bundler downloads its tools (WiX, NSIS, plugins) from GitHub
+          # releases and checks their hashes; those downloads are sometimes
+          # cut short. Retry: the compiled app is reused, only bundling reruns.
+          for attempt in 1 2 3; do
+            if npx --yes "@tauri-apps/cli@${TAURI_CLI_VERSION}" build "${args[@]}"; then
+              exit 0
+            fi
+            echo "::warning::tauri build attempt $attempt failed, retrying"
+            sleep $((attempt * 15))
+          done
+          exit 1
 
       - name: List build output
         shell: bash
