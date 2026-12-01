@@ -147,7 +147,7 @@ evidence rather than guessed method names.
 | nothing (default) | No shim. Browser mode. |
 | `LITECORD_SHIM=discover` or `--shim=discover` | Proxy `DiscordNative` that logs every access and returns harmless stubs. |
 | `LITECORD_SHIM=1` or `--shim` | Same as discover for now (no real handlers exist yet). |
-| `LITECORD_SHIM_ABSENT=<path>[,<path>…]` | Paths from the log that should be *missing* (return `undefined`) instead of a stub. |
+| `LITECORD_SHIM_ABSENT=<path>[,<path>…]` | Paths from the log that should be *missing*: a property reads as `undefined`, a call throws (like a missing native module). |
 
 Quit Litecord from the tray first: a second launch only brings the running
 window back and ignores the new options.
@@ -185,8 +185,11 @@ and to `discordnative-<unix time>.log` in the app's log folder:
 (The names above are from a local test page, not from Discord.)
 
 - `get` / `set` / `has` / `call` / `new` / `keys`: what the app did with
-  `DiscordNative`. Calls return another stub, so the path continues
-  (`…requireModule().initialize`).
+  `DiscordNative`. Calls return another stub, so the path continues; when
+  the first argument is a short name it becomes part of the path
+  (`…requireModule("discord_voice").setOnVoiceCallback`).
+- `await`: the app waited on (or called `.then` on) a call result. Call
+  results are awaitable and resolve to another stub (`….<resolved>`).
 - `webrtc`: whether the page has `RTCPeerConnection`, and its
   `getUserMedia`/`getDisplayMedia` calls. This is how to tell whether voice
   fell back to the browser's WebRTC.
@@ -201,14 +204,20 @@ in the file.
 
 ### Checking voice with a missing native module
 
-1. Run discover mode, join a voice channel, and note how the app requests its
-   voice module in the log.
-2. Restart with that path marked as missing, e.g.
-   `LITECORD_SHIM_ABSENT="DiscordNative.nativeModules.requireModule()"`
-   (use the path as the log shows it; a path ending in `()` means "the result
-   of that call").
+1. Run discover mode and note how the app requests its native modules.
+2. Restart with some of them marked as missing. A call path throws, like a
+   module that isn't installed. `….requireModule("x")` matches only that
+   module; `….requireModule()` matches every call. For example (PowerShell):
+
+   ```powershell
+   $env:LITECORD_SHIM = "discover"
+   $env:LITECORD_SHIM_ABSENT = 'DiscordNative.nativeModules.requireModule("discord_voice")'
+   ```
+
 3. Join voice again and compare: do `webrtc` lines appear, and does voice
    work?
+
+`docs/discovery.md` keeps the findings from real runs.
 
 Not attempted, by design (would need native code; left as TODO stubs in the
 shim): in-game overlay, Krisp noise suppression, game detection, system-audio

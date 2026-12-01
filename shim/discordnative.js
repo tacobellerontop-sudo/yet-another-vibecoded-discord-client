@@ -17,7 +17,8 @@
  *     identifier-like strings only, never long strings, so message text and
  *     tokens are not logged);
  *   - returns a harmless stub for everything (another Proxy), so the app can
- *     keep going and reveal more of the API it expects;
+ *     keep going and reveal more of the API it expects. Call results are
+ *     also awaitable and resolve to a stub;
  *   - stores values the app assigns, and returns them on later reads.
  * Records go to the devtools console (prefix "[litecord-shim]") and, through
  * one IPC command scoped to discord.com, to a log file.
@@ -27,9 +28,10 @@
  * show, or on Vesktop's open-source shim.
  *
  * Simulating a missing native module: LITECORD_SHIM_ABSENT is a
- * comma-separated list of paths (as they appear in the log, e.g. a path
- * ending in a call like `…requireModule()`) that resolve to `undefined`
- * instead of a stub. Use it to see whether the app falls back to the
+ * comma-separated list of paths as they appear in the log. A property path
+ * reads as `undefined`; a call path (ending in `(…)`) throws, like a missing
+ * native module does. `….requireModule("x")` matches that one request,
+ * `….requireModule()` matches every call. Use it to see whether the app falls back to the
  * browser's WebRTC when a module is missing. WebRTC use is recorded too.
  *
  * TODO (not attempted, by design; would need real native code):
@@ -138,7 +140,21 @@
 
   const isAbsent = (path) => ABSENT.some((p) => path === p || path.startsWith(p + "."));
 
-  function node(path) {
+  // Label for a call result: the first argument when it is a short,
+  // identifier-like string (e.g. a module name), so different requests get
+  // different paths: `….requireModule("x")` vs `….requireModule("y")`.
+  function callLabel(path, args) {
+    const a = args[0];
+    const safe =
+      typeof a === "string" && SAFE_STRING.test(a) && !LOOKS_SECRET.test(a) && a.length > 0;
+    return path + "(" + (safe ? JSON.stringify(a) : "") + ")";
+  }
+
+  // `isCallResult`: the node stands for what a stubbed call returned. Those
+  // are awaitable (many native APIs return promises, and the app calls
+  // `.then` on them directly) and resolve to a plain stub. Property stubs are
+  // not thenable, so `await DiscordNative.x` doesn't loop.
+  function node(path, isCallResult) {
     let p = nodes.get(path);
     if (p) return p;
     const target = function () {};
@@ -148,8 +164,15 @@
           if (prop === Symbol.toPrimitive) return () => "";
           return undefined;
         }
-        // Not a thenable, not JSON-able, prints as "".
-        if (prop === "then" || prop === "toJSON") return undefined;
+        if (prop === "then") {
+          if (!isCallResult) return undefined;
+          return (onFulfilled, onRejected) => {
+            record("await", path);
+            return Promise.resolve(node(path + ".<resolved>")).then(onFulfilled, onRejected);
+          };
+        }
+        // Not JSON-able, prints as "".
+        if (prop === "toJSON") return undefined;
         if (prop === "toString" || prop === "valueOf") return () => "";
         const sub = path + "." + prop;
         if (assigned.has(sub)) {
@@ -161,7 +184,7 @@
           return undefined;
         }
         record("get", sub);
-        return node(sub);
+        return node(sub, false);
       },
       set(t, prop, value) {
         const sub = path + "." + String(prop);
@@ -186,17 +209,18 @@
         return Reflect.ownKeys(t);
       },
       apply(t, thisArg, args) {
-        const sub = path + "()";
-        if (isAbsent(sub)) {
-          record("call", path, argList(args) + " -> undefined (absent)");
-          return undefined;
+        const sub = callLabel(path, args);
+        if (isAbsent(sub) || isAbsent(path + "()")) {
+          // Like a real missing native module: the call throws.
+          record("call", path, argList(args) + " -> throws (absent)");
+          throw new Error("Litecord shim: " + sub + " is not available");
         }
         record("call", path, argList(args));
-        return node(sub);
+        return node(sub, true);
       },
       construct(t, args) {
         record("new", path, argList(args));
-        return node("new " + path);
+        return node("new " + path, false);
       },
     });
     nodes.set(path, p);
@@ -245,7 +269,7 @@
   );
 
   // ------------------------------------------------------------- install
-  window.DiscordNative = node("DiscordNative");
+  window.DiscordNative = node("DiscordNative", false);
   record(
     "shim",
     "installed",
