@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-01
+
+First release. Litecord opens the official Discord web app in your
+operating system's webview (WebView2 on Windows, WebKitGTK on Linux), with a
+tray icon, native notifications, unread badge, push-to-talk, an optional
+`DiscordNative` shim, an opt-in client mod loader and opt-in ways to open
+Discord links from your browser.
+
 ### Added (Discord links)
 - Opt-in `discord://` link handler: tray → *Open Discord links in Litecord*
   (or `"openDiscordLinks": true`) makes browser "Open in app" and other
@@ -121,3 +129,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 - macOS is paused for now: removed from the CI matrix and the docs.
+
+[Unreleased]: https://github.com/tacobellerontop-sudo/yet-another-vibecoded-discord-client/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/tacobellerontop-sudo/yet-another-vibecoded-discord-client/releases/tag/v1.0.0

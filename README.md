@@ -41,8 +41,12 @@ Development happens in phases:
    runs Discord in desktop mode with settings and voice working (voice
    through the browser engine; tested on Windows). Browser mode stays the
    default.
-5. **Client mod loader** (new, opt-in): loads mods from a folder, with
+5. **Client mod loader** (done, opt-in): loads mods from a folder, with
    one-click install of Corrode and Vencord from the tray.
+6. **Discord links** (done, opt-in): open `discord://` links, invite pages
+   and "Open in app" from your browser in Litecord.
+
+**Current release: v1.0.0.**
 
 ## Platform webviews
 
@@ -57,7 +61,12 @@ back later.
 
 ## Download
 
-Every push builds installers in GitHub Actions. Open the latest run under
+Installers for each version are on the
+[Releases page](https://github.com/tacobellerontop-sudo/yet-another-vibecoded-discord-client/releases)
+(Windows `.msi` / `-setup.exe` / portable `.exe`, Linux `.deb` / `.rpm` /
+`.AppImage`, and the browser extension).
+
+Every push also builds installers in GitHub Actions. Open the latest run under
 **Actions → build** and download an artifact:
 
 - `litecord-release-<OS>`: everyday build.
