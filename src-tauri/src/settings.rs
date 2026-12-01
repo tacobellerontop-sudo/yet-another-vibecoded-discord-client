@@ -27,6 +27,15 @@ pub struct Settings {
     /// app"). Off by default because the official client uses it too.
     pub open_discord_links: bool,
     pub push_to_talk: PushToTalk,
+    /// Client mods from the mods folder (see `mods.rs`). Off by default.
+    pub mods: Mods,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Mods {
+    /// Load the `.js` and `.css` files in the mods folder into Discord.
+    pub enabled: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -47,6 +56,7 @@ impl Default for Settings {
             unread_badge: true,
             open_discord_links: false,
             push_to_talk: PushToTalk::default(),
+            mods: Mods::default(),
         }
     }
 }
@@ -67,35 +77,63 @@ pub fn path<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
         .map(|d| d.join("settings.json"))
 }
 
+/// The settings file as written, or defaults. `None` when it exists but
+/// can't be read or parsed.
+fn read_file<R: Runtime>(app: &AppHandle<R>) -> Option<Settings> {
+    let Some(p) = path(app) else {
+        return Some(Settings::default());
+    };
+    if !p.exists() {
+        return Some(Settings::default());
+    }
+    match std::fs::read_to_string(&p)
+        .map_err(|e| e.to_string())
+        .and_then(|s| serde_json::from_str::<Settings>(&s).map_err(|e| e.to_string()))
+    {
+        Ok(s) => Some(s),
+        Err(e) => {
+            applog!("settings: could not read {}: {e}", p.display());
+            None
+        }
+    }
+}
+
+fn write_file<R: Runtime>(app: &AppHandle<R>, s: &Settings) -> Result<(), String> {
+    let p = path(app).ok_or("no config folder")?;
+    if let Some(dir) = p.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let json = serde_json::to_string_pretty(s).map_err(|e| e.to_string())?;
+    std::fs::write(&p, json + "\n").map_err(|e| e.to_string())
+}
+
+/// Change the settings file in place (without this run's env overrides).
+/// Refuses to touch a file it can't parse, so a typo isn't overwritten.
+pub fn update<R: Runtime>(
+    app: &AppHandle<R>,
+    change: impl FnOnce(&mut Settings),
+) -> Result<(), String> {
+    let mut s = read_file(app).ok_or("settings.json has an error; fix it first")?;
+    change(&mut s);
+    write_file(app, &s)
+}
+
 /// Load settings, writing a default file if there is none.
 /// `LITECORD_PTT=<shortcut>` enables push-to-talk with that shortcut for this
 /// run without touching the file.
 pub fn load<R: Runtime>(app: &AppHandle<R>) -> Settings {
-    let mut settings = match path(app) {
-        Some(p) if p.exists() => match std::fs::read_to_string(&p)
-            .map_err(|e| e.to_string())
-            .and_then(|s| serde_json::from_str::<Settings>(&s).map_err(|e| e.to_string()))
-        {
-            Ok(s) => s,
-            Err(e) => {
-                applog!(
-                    "settings: could not read {}: {e}; using defaults",
-                    p.display()
-                );
-                Settings::default()
-            }
-        },
-        Some(p) => {
-            let s = Settings::default();
-            if let Some(dir) = p.parent() {
-                let _ = std::fs::create_dir_all(dir);
-            }
-            if let Ok(json) = serde_json::to_string_pretty(&s) {
-                let _ = std::fs::write(&p, json + "\n");
+    let exists = path(app).is_some_and(|p| p.exists());
+    let mut settings = match read_file(app) {
+        Some(s) => {
+            if !exists {
+                let _ = write_file(app, &s);
             }
             s
         }
-        None => Settings::default(),
+        None => {
+            applog!("settings: using defaults");
+            Settings::default()
+        }
     };
 
     if let Ok(sc) = std::env::var("LITECORD_PTT") {
@@ -143,5 +181,6 @@ mod tests {
         assert!(s.close_to_tray);
         assert!(s.hide_download_prompts);
         assert!(!s.open_discord_links);
+        assert!(!s.mods.enabled);
     }
 }

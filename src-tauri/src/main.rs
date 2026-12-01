@@ -4,13 +4,15 @@
 //! Litecord: a thin native window around the official Discord web app.
 //!
 //! It never reads or changes Discord's messages, tokens or account state,
-//! and it does not define `window.DiscordNative` (browser mode).
+//! and it does not define `window.DiscordNative` (browser mode). Client mods
+//! the user adds to the mods folder are loaded only when switched on.
 
 mod applog;
 mod badge;
 mod inject;
 mod links;
 mod lite;
+mod mods;
 mod nav;
 mod notify;
 mod popup;
@@ -149,6 +151,14 @@ fn build_main_window(
         builder = builder.initialization_script(shim::script(shim_mode, &absent));
     }
 
+    // Off by default: the user's own client mods (see src/mods.rs).
+    if mods::enabled(cfg.mods.enabled) {
+        for script in mods::enable(app.handle())? {
+            builder = builder.initialization_script(script);
+        }
+        mods::set_active(true);
+    }
+
     if cfg.hide_download_prompts {
         builder = builder.initialization_script(inject::hide_download_prompts_script());
     }
@@ -233,7 +243,13 @@ fn main() {
             },
         ))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![shim::shim_log])
+        .invoke_handler(tauri::generate_handler![
+            shim::shim_log,
+            mods::mods_fetch,
+            mods::mods_storage_set,
+            mods::mods_storage_delete,
+            mods::mods_relaunch
+        ])
         .setup(|app| {
             applog::init(app.handle());
             let cfg = settings::load(app.handle());

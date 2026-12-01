@@ -29,6 +29,9 @@ tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 url = "2"
+ureq = { version = "3", features = ["platform-verifier"] }
+sha2 = "0.11"
+base64 = "0.23"
 
 # WebKitGTK disables getUserMedia/WebRTC by default; we need the settings API
 # to switch them on. Same major version as the one wry/tauri uses.
