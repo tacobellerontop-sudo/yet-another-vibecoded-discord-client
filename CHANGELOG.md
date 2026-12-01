@@ -5,6 +5,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (client mod loader, opt-in)
+- Mods folder next to `settings.json`: `.js` and `.css` files are injected
+  at document start on discord.com, in name order, only when
+  `"mods": { "enabled": true }` or `LITECORD_MODS=1`. `LITECORD_MODS=0`,
+  `--no-mods` and `Litecord (no mods).bat` start without them.
+- Tray *Mods* menu: load mods, open the folder, install or update Corrode
+  (SHA-256 checked against its release manifest) and Vencord's userscript
+  build, restart.
+- `window.CorrodeNative` (injector API 1: storage, fetchText, relaunch) and a
+  Greasemonkey layer for userscripts (`GM_xmlhttpRequest`, `GM_addStyle`,
+  `GM_info`, `unsafeWindow`), backed by four IPC commands that exist only
+  while mods are on. The fetch command refuses Discord's own servers.
+- BetterDiscord plugins are skipped (they need Electron); BetterDiscord
+  themes load as CSS.
+
 ### Added (phase 4: DiscordNative handlers)
 - Windows artifacts include `.bat` launchers for normal, shim and discover
   mode.

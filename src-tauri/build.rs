@@ -1,10 +1,16 @@
 fn main() {
-    // `shim_log` is the only app command. Declaring it here generates the
-    // `allow-shim-log` permission, which is granted at runtime to
-    // discord.com only when the DiscordNative shim is enabled (src/shim.rs).
-    tauri_build::try_build(
-        tauri_build::Attributes::new()
-            .app_manifest(tauri_build::AppManifest::new().commands(&["shim_log"])),
-    )
+    // Declaring the app commands here generates their `allow-*` permissions.
+    // None is granted by default: `shim_log` is granted to discord.com only
+    // when the DiscordNative shim is on (src/shim.rs), the `mods_*` commands
+    // only when client mods are on (src/mods.rs).
+    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
+        tauri_build::AppManifest::new().commands(&[
+            "shim_log",
+            "mods_fetch",
+            "mods_storage_set",
+            "mods_storage_delete",
+            "mods_relaunch",
+        ]),
+    ))
     .expect("failed to run tauri-build");
 }

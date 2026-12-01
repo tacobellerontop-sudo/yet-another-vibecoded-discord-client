@@ -12,12 +12,17 @@ smaller than the official Electron client.
 > Using it is the same, from Discord's point of view, as using discord.com in
 > a browser. You are responsible for following
 > [Discord's Terms of Service](https://discord.com/terms).
+>
+> The one exception is opt-in: if you switch on [client mods](#client-mods-opt-in),
+> Litecord loads mods you chose (Vencord, Corrode, userscripts, themes) into
+> the page. Client mods are against Discord's Terms of Service. They are off
+> by default.
 
 ## What it is and isn't
 
 | It is | It isn't |
 | --- | --- |
-| A native window around discord.com/app | A modded client (no themes, plugins or message hooks) |
+| A native window around discord.com/app | A modded client out of the box (mods are your opt-in choice, see [Client mods](#client-mods-opt-in)) |
 | Browser mode: voice/video/screen share use the webview's WebRTC | A reimplementation of Discord's native voice engine |
 | Small: Rust + OS webview | A drop-in replacement for every desktop-only feature |
 
@@ -36,6 +41,8 @@ Development happens in phases:
    runs Discord in desktop mode with settings and voice working (voice
    through the browser engine; tested on Windows). Browser mode stays the
    default.
+5. **Client mod loader** (new, opt-in): loads mods from a folder, with
+   one-click install of Corrode and Vencord from the tray.
 
 ## Platform webviews
 
@@ -86,7 +93,7 @@ webview's WebRTC.
 | Feature | How |
 | --- | --- |
 | Hide "Download apps" prompts | `shim/hide-download-prompts.css`, injected on discord.com pages only |
-| Tray icon | Left click (Windows) shows/hides the window; menu: *Show / Hide*, *Edit settings…*, *Quit Litecord*. Closing the window hides it to the tray. |
+| Tray icon | Left click (Windows) shows/hides the window; menu: *Show / Hide*, *Edit settings…*, *Mods* (see [Client mods](#client-mods-opt-in)), *Quit Litecord*. Closing the window hides it to the tray. |
 | Native notifications | The page's normal web notifications are intercepted by the webview engine (WebKitGTK `show-notification`, WebView2 `NotificationReceived`) and shown as OS notifications. Clicking one brings the window back and opens the conversation. |
 | Unread badge | Parsed from the page title (`(3) Discord …` = 3 mentions, `• Discord …` = unread). Linux: launcher badge (KDE, Ubuntu dock and other Unity-API docks). Windows: taskbar overlay icon. Both: tray icon dot and tooltip. |
 | Global push-to-talk | A global shortcut whose presses and releases are forwarded to the page as key events. Off by default. |
@@ -108,7 +115,8 @@ Litecord after editing.
   "hideDownloadPrompts": true,
   "nativeNotifications": true,
   "unreadBadge": true,
-  "pushToTalk": { "enabled": false, "shortcut": "F13" }
+  "pushToTalk": { "enabled": false, "shortcut": "F13" },
+  "mods": { "enabled": false }
 }
 ```
 
@@ -132,6 +140,77 @@ Discord generates its class names and changes them often, so
 `shim/hide-download-prompts.css` only uses stable-looking attributes and
 class-name prefixes. When a prompt comes back, inspect it in the devtools
 build, adjust the selector, and rebuild. The CSS only hides elements.
+
+## Client mods (opt-in)
+
+> **Read this first.** Client mods are against
+> [Discord's Terms of Service](https://discord.com/terms) and Discord can
+> suspend accounts that use them. A mod runs inside the Discord page with
+> full access to your account, messages and token, exactly like the page's
+> own code. Only load mods you trust, from their official sources. Mods are
+> **off** until you turn them on, and Litecord itself still never reads your
+> messages or token.
+
+Litecord can load client mods of your choosing into the Discord page. It is
+a loader only: you pick the mods, Litecord injects them before Discord's own
+scripts run (the "early" load mods expect) and gives them the few helpers a
+browser can't.
+
+### Turning mods on
+
+Tray icon → **Mods**:
+
+| Menu item | What it does |
+| --- | --- |
+| *Load mods (restarts)* | Switches `"mods": { "enabled": … }` in `settings.json` and restarts. |
+| *Open mods folder* | Opens the folder. Every `.js` and `.css` file at its top level is loaded, in file-name order. |
+| *Install or update Corrode (restarts)* | Downloads `corrode.min.js` from Corrode's `latest-main` release, checks its SHA-256 against the release's `manifest.json`, switches mods on and restarts. |
+| *Install or update Vencord (restarts)* | Downloads Vencord's web userscript build (`Vencord.user.js`, from Vencord's `devbuild` release), switches mods on and restarts. |
+| *Restart Litecord* | Restart after changing files in the folder. |
+
+The mods folder sits next to `settings.json`:
+
+- Windows: `%APPDATA%\io.github.litecord.desktop\mods`
+- Linux: `~/.config/io.github.litecord.desktop/mods`
+
+To switch one mod off, rename it (for example add `.off`). To start once
+without any mods (if a mod breaks Discord), use **`Litecord (no mods).bat`**
+on Windows, or set `LITECORD_MODS=0` or pass `--no-mods`. `LITECORD_MODS=1`
+turns them on for one run without touching the settings.
+
+### Which mods work
+
+What a mod needs decides whether a webview can run it. Checked against each
+mod's own loader:
+
+| Mod | Works? | How |
+| --- | --- | --- |
+| **Corrode** | Yes | `corrode.min.js` is a self-contained script that wants to run early in the page. Litecord provides `window.CorrodeNative` (injector API 1): `name`, `version`, file-backed `storage`, `fetchText` (no CORS) and `relaunch`. Not provided yet: `themes` (the themes folder), `updates`, `eject` and `openDevTools`, so Corrode features that depend on them aren't available; update Corrode from the tray. |
+| **Vencord** | Yes, web build | Use `Vencord.user.js` (the tray item fetches it). It's Vencord's userscript build: it needs `GM_xmlhttpRequest` and `unsafeWindow`, which Litecord provides, and carries its own CSS. Vencord's desktop installer patches the official app and does nothing for Litecord. Web-build limits apply (no QuickCSS editor window, no themes folder; settings live in the page's storage). |
+| **Other userscripts** | Mostly | `*.user.js` files (or files with a `// ==UserScript==` header) get `GM_xmlhttpRequest`, `GM.xmlHttpRequest`, `GM_addStyle`, `GM_info` and `unsafeWindow`. Other `GM_*` functions and `@require`/`@resource` are not supported; `@match` is ignored (everything runs on discord.com only). |
+| **Plain scripts** | Yes | Any other `.js` runs unchanged at document start, top level, on discord.com only. |
+| **CSS themes** | Yes | Any `.css` file, including BetterDiscord `.theme.css` themes, is added as a stylesheet. Remote `@import`s can be blocked by Discord's Content Security Policy. |
+| **BetterDiscord plugins** | No | BetterDiscord only runs inside the Electron desktop app: its preload hands the page Node's `fs`, `vm`, `net` and Electron APIs, which a webview doesn't have. `.plugin.js` files are skipped (logged). Its themes work as CSS. |
+
+### What Litecord adds for mods
+
+Only when mods are on, a bridge script (`mods/bridge.js`) runs first, and a
+runtime capability grants four commands to `https://discord.com` and
+`https://*.discord.com` in the main window:
+
+- `mods_fetch`: an HTTP request from Rust, so mods can reach other sites
+  without CORS (what `GM_xmlhttpRequest` and `fetchText` use). It refuses
+  Discord's own servers (`discord.com`, `discordapp.com`, `discord.gg`,
+  `discord.media` and their subdomains, except `cdn.discordapp.com`),
+  including after redirects, so no account request ever passes through
+  Litecord. No cookies are sent; responses are capped at 50 MB.
+- `mods_storage_set` / `mods_storage_delete`: `CorrodeNative.storage`,
+  saved to `mod-storage.json` in the app's data folder. Reads come from a
+  copy taken at start-up, so they stay synchronous as Corrode requires.
+- `mods_relaunch`: restarts Litecord (Corrode's "Restart Discord").
+
+With mods off, none of this exists and those calls are rejected. The
+devtools build logs which files were loaded or skipped to `litecord.log`.
 
 ## Optional `DiscordNative` shim (discover mode)
 
@@ -158,7 +237,8 @@ window back and ignores the new options.
 
 On Windows, the CI artifacts include launchers next to the exe, so no
 PowerShell is needed: `Litecord.bat` (no shim), `Litecord (shim).bat`
-(`LITECORD_SHIM=1`) and `Litecord (discover).bat`. They start the exe in
+(`LITECORD_SHIM=1`), `Litecord (discover).bat` and `Litecord (no mods).bat`
+(safe mode, see [Client mods](#client-mods-opt-in)). They start the exe in
 their own folder, or else the installed copy (sources in
 `launchers/windows/`).
 
@@ -331,7 +411,8 @@ rm -rf icons/android icons/ios
   in the main window. It can only append bounded, control-character-free
   lines to the shim log file (500 lines per call, 400 characters per line,
   10 MB per file). Without the flag the capability doesn't exist and the call
-  is rejected.
+  is rejected. The other exception is opt-in client mods, which get four
+  commands (see [What Litecord adds for mods](#what-litecord-adds-for-mods)).
 - **Diagnostics**: set `LITECORD_LOG=1` (always on in the devtools build) to
   log link decisions and feature start-up to `litecord.log` in the app's log
   folder (`%LOCALAPPDATA%\io.github.litecord.desktop\logs` on Windows,
@@ -350,6 +431,9 @@ rm -rf icons/android icons/ios
   engine (WebKit on Linux, Edge on Windows).
 - Linux screen sharing depends on your WebKitGTK version and on
   `xdg-desktop-portal` being installed.
+- Client mods can break when Discord updates, and a broken mod can stop
+  Discord from loading: start with `Litecord (no mods).bat` /
+  `LITECORD_MODS=0` and remove or update it.
 - Discord may change its web app at any time; anything Litecord adds on top
   (the download-prompt CSS, title-based badge, for example) can break without
   notice.
