@@ -149,7 +149,7 @@ discovery showed Discord can't start without.
 | --- | --- |
 | nothing (default) | No shim. Browser mode. |
 | `LITECORD_SHIM=discover` or `--shim=discover` | Proxy `DiscordNative` that logs every access and returns harmless stubs. |
-| `LITECORD_SHIM=1` or `--shim` | Handler mode: discover mode plus real answers for gateway decompression (`discord_zstd`), erlpack, `discord_voice` and `discord_krisp` reported missing (JSON gateway, browser voice), `features.supports` → `false`, and the OS platform/arch/release. Everything else is still a logged stub. |
+| `LITECORD_SHIM=1` or `--shim` | Handler mode: discover mode plus real answers for gateway decompression (`discord_zstd`), erlpack, `discord_voice` and `discord_krisp` reported missing (JSON gateway, browser voice), `features.supports` → `false`, and the OS arch/release. Everything else is still a logged stub. |
 | `LITECORD_SHIM_ABSENT=<path>[,<path>…]` | Paths from the log that should be *missing*: a property reads as `undefined`, a call throws (like a missing native module). |
 
 Quit Litecord from the tray first: a second launch only brings the running

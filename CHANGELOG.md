@@ -13,7 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   native token cache). Other paths stay logged stubs.
 - Handler mode reports `discord_voice` and `discord_krisp` missing, so voice
   uses the browser's WebRTC (runs 4 and 5), and answers the OS
-  platform/arch/release and an empty argv (fixes the settings crash).
+  arch/release and an empty argv (fixes the settings crash).
 - Handler mode hides the "corrupt installation" notice bar caused by the
   missing voice module.
 - `LITECORD_SHIM_ABSENT` adds to handler mode's defaults instead of

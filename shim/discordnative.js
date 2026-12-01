@@ -34,7 +34,7 @@
  *   - erlpack is reported missing (both names), so the gateway uses JSON;
  *   - discord_voice and discord_krisp are reported missing, so voice uses
  *     the browser's WebRTC;
- *   - a few plain facts about the OS (platform, arch, release) and an
+ *   - a few plain facts about the OS (arch, release) and an
  *     empty argv, because the app splits and iterates them;
  *   - discord_zstd.createContext().decompress() really decompresses, using
  *     the vendored fzstd decoder (MIT, shim/vendor/);
@@ -406,9 +406,11 @@
 
   if (HANDLING && CONFIG.system) {
     const sys = CONFIG.system;
-    // Plain values the app reads (seen: process.platform, os.release,
-    // os.arch, os.appArch); served like values the app stored itself.
-    if (sys.platform) assigned.set("DiscordNative.process.platform", sys.platform);
+    // Plain values the app reads (seen: os.release, os.arch, os.appArch);
+    // served like values the app stored itself. process.platform stays a
+    // stub on purpose: run 6 showed a real "win32" switches on Windows-only
+    // native paths (discord_media, discord_game_utils) and Discord no
+    // longer starts.
     if (sys.release) assigned.set("DiscordNative.os.release", sys.release);
     if (sys.arch) {
       assigned.set("DiscordNative.os.arch", sys.arch);
@@ -440,7 +442,7 @@
         pending = true;
         requestAnimationFrame(sweep);
       }
-    }).observe(document.documentElement, { childList: true, subtree: true });
+    }).observe(document, { childList: true, subtree: true }); // no <html> yet at injection
   }
   record(
     "shim",

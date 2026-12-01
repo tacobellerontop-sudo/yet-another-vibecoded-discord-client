@@ -156,6 +156,15 @@ Handler mode now:
   `x64`, `10.0.<build>`); these describe the OS, not Discord's client;
 - returns `[]` from `processUtils.getMainArgvSync()`.
 
+## Run 6: real `process.platform` stopped Discord loading
+
+With `process.platform` answered as `win32`, Discord took Windows-only
+native paths (`ensureModule("discord_media")`, `discord_game_utils`, …) and
+failed with `(O ?? [0,0,0]) is not iterable`. `process.platform` is a stub
+again; `os.release`, `os.arch` and `app.getAppArch()` keep their real
+values. (The notice-bar observer also failed because the page had no
+`<html>` element yet; it now observes the document.)
+
 **Earlier conclusion (before the follow-up):** the zstd handler is enough for Discord to start in desktop
 mode. Voice in desktop mode is driven by the native `discord_voice` engine
 and Discord does not fall back to browser WebRTC when it is missing.

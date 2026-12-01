@@ -99,22 +99,17 @@ pub fn script(mode: Mode, absent: &[String]) -> String {
 }
 
 /// Facts about this machine for handler mode, in the form Node.js reports
-/// them (`process.platform`, `os.arch()`, `os.release()`), because the app
+/// them (`os.arch()`, `os.release()`), because the app
 /// splits and compares them (discovery run 5: settings crashed on stubs).
 /// Nothing here describes Discord's client, only the OS Litecord runs on.
 fn system_info() -> serde_json::Value {
-    let platform = match std::env::consts::OS {
-        "windows" => "win32",
-        "macos" => "darwin",
-        other => other,
-    };
     let arch = match std::env::consts::ARCH {
         "x86_64" => "x64",
         "x86" => "ia32",
         "aarch64" => "arm64",
         other => other,
     };
-    serde_json::json!({ "platform": platform, "arch": arch, "release": os_release() })
+    serde_json::json!({ "arch": arch, "release": os_release() })
 }
 
 #[cfg(windows)]
