@@ -93,11 +93,12 @@ webview's WebRTC.
 | Feature | How |
 | --- | --- |
 | Hide "Download apps" prompts | `shim/hide-download-prompts.css`, injected on discord.com pages only |
-| Tray icon | Left click (Windows) shows/hides the window; menu: *Show / Hide*, *Edit settings…*, *Mods* (see [Client mods](#client-mods-opt-in)), *Quit Litecord*. Closing the window hides it to the tray. |
+| Tray icon | Left click (Windows) shows/hides the window; menu: *Show / Hide*, *Open Discord links in Litecord*, *Edit settings…*, *Mods* (see [Client mods](#client-mods-opt-in)), *Plugins*, *Quit Litecord*. Closing the window hides it to the tray. |
 | Native notifications | The page's normal web notifications are intercepted by the webview engine (WebKitGTK `show-notification`, WebView2 `NotificationReceived`) and shown as OS notifications. Clicking one brings the window back and opens the conversation. |
 | Unread badge | Parsed from the page title (`(3) Discord …` = 3 mentions, `• Discord …` = unread). Linux: launcher badge (KDE, Ubuntu dock and other Unity-API docks). Windows: taskbar overlay icon. Both: tray icon dot and tooltip. |
 | Global push-to-talk | A global shortcut whose presses and releases are forwarded to the page as key events. Off by default. |
 | Single instance | Launching Litecord again brings the running window back. |
+| Discord links | Opt-in: `discord://` links (the browser's "Open in app") open in the Litecord window. See [Opening Discord links](#opening-discord-links). |
 
 ### Settings
 
@@ -115,8 +116,10 @@ Litecord after editing.
   "hideDownloadPrompts": true,
   "nativeNotifications": true,
   "unreadBadge": true,
+  "openDiscordLinks": false,
   "pushToTalk": { "enabled": false, "shortcut": "F13" },
-  "mods": { "enabled": false }
+  "mods": { "enabled": false },
+  "plugins": { "inviteServer": false }
 }
 ```
 
@@ -133,6 +136,108 @@ with `+`, and a key such as `F13`, `KeyV`, `Digit5`, `Backquote`, `Pause`,
 `ScrollLock`. A single spare key (F13–F24, Pause, ScrollLock) works best: the
 OS reserves a registered shortcut for Litecord, so other apps stop seeing it.
 On Linux, global shortcuts need X11; under Wayland they are not available.
+
+### Opening Discord links
+
+Turn on tray → *Open Discord links in Litecord* (Windows and Linux). Litecord
+then registers itself as the handler for `discord://` links for your user
+account, so a browser's "Open in app" / "Open Discord" button, or any other
+`discord://` link, opens that page in the Litecord window (and starts
+Litecord if it isn't running). The tick shows whether links currently go to
+this copy of Litecord. The same switch is `"openDiscordLinks"` in
+`settings.json`.
+
+Supported link forms: `discord://-/channels/…`, `discord:///invite/CODE`,
+`discord://invite/CODE`. You can also start Litecord with a web link, e.g.
+`litecord https://discord.gg/CODE` or `litecord https://discord.com/channels/…`
+(handy for an "Open with" entry or a browser extension that launches
+programs). Whatever the link, Litecord only ever opens a page on
+`https://discord.com`.
+
+Things to know:
+
+- **It's off by default because the official Discord app uses the same
+  scheme.** Only one program can own `discord://`. When you turn it on,
+  Litecord saves the current handler (e.g. the official client) and puts it
+  back when you turn it off. The official client re-registers itself every
+  time it starts, so if you run both, links go to whichever started last;
+  Litecord takes them back on its next start while the option is on.
+- **Plain `https://discord.com/…` and `discord.gg` links clicked in a browser
+  stay in the browser** unless you add the extension or bookmarklet below.
+  Operating systems only hand custom schemes like `discord://` to apps; a web
+  link always opens in your browser. Discord's invite page only offers "Open
+  in app" when it detects the official client, so it shows *Accept Invite*
+  and *Download App* instead.
+- Opening a link reloads the Discord page in the window, so it takes a
+  moment like a normal page load.
+- On Windows the registration points at the `.exe` you ran when you switched
+  it on, so links start that copy directly, in normal browser mode (the
+  `.bat` launcher settings don't apply). If you move or update Litecord,
+  start it once and it fixes the path.
+- On Linux this writes `~/.local/share/applications/<app id>.discord-links.desktop`
+  and sets it as the default with `xdg-mime`. AppImages are registered with
+  the AppImage's own path.
+
+#### From the browser: invite server plugin (no extension needed)
+
+Tray → *Plugins* → *Browser "Open in app" server* (Litecord restarts), or
+`"plugins": { "inviteServer": true }` in `settings.json`. Off by default.
+
+Discord's web pages look for a desktop app by connecting to
+`ws://127.0.0.1:6463`–`6472` (Discord's local RPC). With the plugin on,
+Litecord answers there, so a discord.com invite page in any browser hands the
+invite to the Litecord window instead of offering *Download App*. "Open in
+app" on channel links works the same way. Litecord has to be running (it can
+sit in the tray); this doesn't need *Open Discord links in Litecord*.
+
+- **Next to the official app**: Litecord takes the highest free port (6472
+  downwards) and the official app the lowest, and browsers try 6463 first.
+  With both running the official app keeps getting the invites, whichever
+  started first, and neither fails to start. Quit the official app if you
+  want invites in Litecord.
+- **What it answers**: only *open this invite / template / channel*
+  (`INVITE_BROWSER`, `GUILD_TEMPLATE_BROWSER`, `DEEP_LINK` to a channel).
+  Everything else, such as game activity, gets an error. It's the same
+  protocol the open-source [arRPC](https://github.com/OpenAsar/arrpc) project
+  answers for Vesktop.
+- **Safety**: it listens on 127.0.0.1 only, accepts connections only from
+  `https://discord.com` (and ptb/canary) pages, never sees your Discord login,
+  and only opens `https://discord.com` pages. Litecord's own window is kept
+  from connecting to it, so invites opened inside Litecord behave as before.
+- Newer Chrome and Edge versions may ask once whether discord.com may "access
+  other apps and services on this device" (local network access). Allow it,
+  as you would for the official app.
+
+#### From the browser: extension or bookmarklet
+
+Both need *Open Discord links in Litecord* turned on first.
+
+**Extension (recommended)**: `browser-extension/` in this repo, also in the
+CI artifact `litecord-browser-extension`. It works in Chrome, Edge, Brave,
+Opera and other Chromium browsers, and in Firefox 128+.
+
+- Chromium browsers: open `chrome://extensions` (Opera: `opera://extensions`),
+  turn on *Developer mode*, click *Load unpacked* and pick the
+  `browser-extension` folder.
+- Firefox: `about:debugging` → *This Firefox* → *Load Temporary Add-on…* →
+  pick `browser-extension/manifest.json` (temporary add-ons are removed when
+  Firefox closes; a permanent install needs the add-on signed by Mozilla).
+
+What it does: on a Discord invite page (`discord.gg/CODE` links land on
+`discord.com/invite/CODE`) it opens `discord://-/invite/CODE`, and shows a
+small bar with *Open in Litecord*, *Stay in browser* and an *Open
+automatically* switch. Channel and event links are handed over only when you
+followed them from another site, so using Discord in the browser itself is not
+affected. The first time, the browser asks whether to open Litecord; tick
+"Always allow" so it stops asking. The extension only looks at the page
+address and where you came from, and sends nothing anywhere.
+
+**Bookmarklet (no install)**: add a bookmark with this as its address, then
+click it on any Discord page to open that page in Litecord:
+
+```text
+javascript:(()=>{const u=new URL(location.href),h=u.hostname;if(!/(^|\.)discord(app)?\.(com|gg)$/.test(h))return;location.href='discord://-'+(/discord\.gg$/.test(h)?'/invite':'')+u.pathname+u.search})()
+```
 
 ### Updating the CSS
 
@@ -413,6 +518,15 @@ rm -rf icons/android icons/ios
   10 MB per file). Without the flag the capability doesn't exist and the call
   is rejected. The other exception is opt-in client mods, which get four
   commands (see [What Litecord adds for mods](#what-litecord-adds-for-mods)).
+- **Discord links** (`src-tauri/src/links.rs`): `discord://` is registered
+  only when the user turns it on, per user (`HKCU\Software\Classes\discord`
+  on Windows, an `xdg-mime` default on Linux); the old handler is saved in
+  `discord-link-handler-backup.json` in the config folder and restored when
+  it's turned off. Installers never register it. Links reach Litecord as a
+  command-line argument (single-instance forwards it to the running window),
+  are mapped to a `https://discord.com` path, and anything else is ignored.
+  Tauri's deep-link plugin isn't used: its unregister deletes the whole key,
+  which would leave the official client without a handler.
 - **Diagnostics**: set `LITECORD_LOG=1` (always on in the devtools build) to
   log link decisions and feature start-up to `litecord.log` in the app's log
   folder (`%LOCALAPPDATA%\io.github.litecord.desktop\logs` on Windows,

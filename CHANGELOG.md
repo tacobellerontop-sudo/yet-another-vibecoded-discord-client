@@ -5,6 +5,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (Discord links)
+- Opt-in `discord://` link handler: tray → *Open Discord links in Litecord*
+  (or `"openDiscordLinks": true`) makes browser "Open in app" and other
+  `discord://` links open in the Litecord window. The previous handler (for
+  example the official client) is remembered and put back when turned off.
+- A `discord.com` / `discord.gg` URL passed on the command line opens that
+  page, in the running window if Litecord is already open.
+- `browser-extension/` (Chromium and Firefox): hands Discord invite pages,
+  and Discord links followed from other sites, to Litecord. A bookmarklet in
+  the README does the same on demand. CI uploads the extension as
+  `litecord-browser-extension`.
+- Optional plugins (tray *Plugins* menu, `"plugins"` in settings.json, all
+  off by default). First plugin: the invite server, which answers Discord's
+  local RPC ports (highest free of 6463-6472, so the official app keeps
+  priority) for discord.com pages only, so browser invite pages open in
+  Litecord without an extension.
+
 ### Added (client mod loader, opt-in)
 - Mods folder next to `settings.json`: `.js` and `.css` files are injected
   at document start on discord.com, in name order, only when
