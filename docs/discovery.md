@@ -79,13 +79,51 @@ phase 1).
 The shim now has a safety net: if Discord's UI hasn't rendered 30 s after
 start, it logs `boot failed` and reloads once in browser mode.
 
-## Plan for run 3
+## Run 3: erlpack absent under both names, zstd stubbed
 
-LX chose to try real gateway modules. Before implementing anything, run 3
-finds out what the app calls on the zstd context (run 1 only showed
-`createContext()`, because the connection never got data):
+LX chose to try real gateway modules. Run 3 checked whether the app falls
+back to JSON without erlpack, and what it calls on the zstd context.
 
-- `discord_erlpack` and `erlpack` both absent, to see whether the app falls
-  back to JSON encoding;
-- `discord_zstd` left as a stub, so its later calls (and the type and size
-  of their binary arguments) are logged.
+**Result:** dark window instead of white: Discord's own page loaded
+(`boot ok elements=91`), but stayed empty.
+
+**What the log showed:**
+
+```
+call DiscordNative.nativeModules.requireModule ("discord_erlpack") -> throws (absent)
+call DiscordNative.nativeModules.requireModule ("erlpack") -> throws (absent)
+call DiscordNative.nativeModules.requireModule ("discord_zstd")
+call DiscordNative.nativeModules.requireModule("discord_zstd").createContext ()
+call DiscordNative.features.supports ("user_data_cache")
+get DiscordNative.userDataCache.getCached().<resolved>.token
+call DiscordNative.nativeModules.requireModule("discord_zstd").createContext().decompress (<ArrayBuffer len=119>)
+```
+
+- With both erlpack names missing, the app no longer crashes: it uses JSON
+  on the gateway.
+- Gateway data arrives zstd-compressed: `createContext()` once, then
+  `ctx.decompress(<ArrayBuffer>)` per message, and the result goes straight
+  into `TextDecoder.decode`, so it must return the bytes synchronously. The
+  stub result made that throw, so no gateway message was ever read.
+- `features.supports(…)` returned a (truthy) stub, which turned on
+  desktop-only features. One of them (`user_data_cache`) reads a cached
+  token from the native side. Litecord never provides tokens.
+- The voice engine is requested as the native `discord_voice` module
+  (`VoiceConnection`, `setInputDevice`, …), which a web shell can't
+  provide.
+
+## Phase 4: handler mode (`LITECORD_SHIM=1`)
+
+Based only on the calls above:
+
+- erlpack is reported missing under both names (JSON gateway);
+- `discord_zstd.createContext().decompress(buf)` really decompresses, with a
+  decoder per context kept across calls (the gateway sends one long zstd
+  stream, flushed per message). The decoder is
+  [fzstd](https://github.com/101arrowz/fzstd) 0.1.1 (MIT), vendored in
+  `shim/vendor/`;
+- `features.supports(…)` returns `false`.
+
+Everything else stays a logged stub, including `discord_voice`. Run 4
+checks whether Discord now starts, and whether voice works with the shim on
+(stub voice engine) or with `discord_voice` marked absent.

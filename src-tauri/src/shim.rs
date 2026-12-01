@@ -20,6 +20,10 @@ use crate::{applog, MAIN_LABEL};
 
 const SCRIPT: &str = include_str!("../../shim/discordnative.js");
 const CONFIG_SLOT: &str = "/*LITECORD_CONFIG*/ null";
+/// fzstd 0.1.1 (MIT, Arjun Barrett), the UMD build from npm, unmodified.
+/// Only injected in [`Mode::On`], for the `discord_zstd` handler.
+const FZSTD: &str = include_str!("../../shim/vendor/fzstd.js");
+const FZSTD_SLOT: &str = "/*LITECORD_FZSTD*/ null";
 
 /// Hard limits so a misbehaving page can't fill the disk.
 const MAX_ENTRY_LEN: usize = 400;
@@ -30,8 +34,8 @@ const MAX_FILE_BYTES: u64 = 10 * 1024 * 1024;
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
     Off,
-    /// `LITECORD_SHIM=1` / `--shim`. No real handlers exist yet (phase 4),
-    /// so this currently behaves like discover mode.
+    /// `LITECORD_SHIM=1` / `--shim`. Discover mode plus the few real
+    /// handlers that discovery showed are needed (phase 4).
     On,
     Discover,
 }
@@ -77,7 +81,18 @@ pub fn absent_paths() -> Vec<String> {
 /// The shim script with its configuration filled in.
 pub fn script(mode: Mode, absent: &[String]) -> String {
     let config = serde_json::json!({ "mode": mode, "absent": absent });
-    SCRIPT.replacen(CONFIG_SLOT, &config.to_string(), 1)
+    let script = SCRIPT.replacen(CONFIG_SLOT, &config.to_string(), 1);
+    if mode != Mode::On {
+        return script;
+    }
+    // The UMD wrapper sees `module`/`exports` and fills them instead of
+    // setting a global, so fzstd stays private to the shim.
+    let fzstd = format!(
+        "(function () {{ var module = {{ exports: {{}} }}, exports = module.exports;\n\
+         /* fzstd 0.1.1, MIT License, Copyright (c) 2020 Arjun Barrett */\n{FZSTD}\n\
+         return module.exports; }})()"
+    );
+    script.replacen(FZSTD_SLOT, &fzstd, 1)
 }
 
 struct LogFile(Mutex<Option<PathBuf>>);
@@ -176,5 +191,19 @@ mod tests {
         let s = script(Mode::Discover, &["DiscordNative.a".into()]);
         assert!(s.contains(r#"{"absent":["DiscordNative.a"],"mode":"discover"}"#));
         assert!(!s.contains(CONFIG_SLOT));
+    }
+
+    #[test]
+    fn fzstd_only_in_handler_mode() {
+        assert!(
+            SCRIPT.contains(FZSTD_SLOT),
+            "fzstd placeholder missing from JS"
+        );
+        let discover = script(Mode::Discover, &[]);
+        assert!(discover.contains(FZSTD_SLOT));
+        assert!(!discover.contains("_e.Decompress=I"));
+        let on = script(Mode::On, &[]);
+        assert!(!on.contains(FZSTD_SLOT));
+        assert!(on.contains("_e.Decompress=I"));
     }
 }

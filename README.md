@@ -32,7 +32,8 @@ Development happens in phases:
    native notifications, unread badge, global push-to-talk.
 3. **Discover-mode `DiscordNative` shim** (done): `LITECORD_SHIM=discover`
    logs what the web app asks for.
-4. Real `DiscordNative` handlers, only where discovery shows they're needed.
+4. **Real `DiscordNative` handlers** (in progress), only where discovery
+   shows they're needed: `LITECORD_SHIM=1` (see below).
 
 ## Platform webviews
 
@@ -138,15 +139,16 @@ switches to desktop mode and expects native modules (its own voice engine,
 overlay, …) that Litecord doesn't have, which can break voice or the whole app.
 
 `shim/discordnative.js` is a stand-in that is only injected when you ask for
-it. Right now it has one job, **discovery**: find out what the web app
-actually asks `DiscordNative` for, so any later real handlers are based on
-evidence rather than guessed method names.
+it. Its first job is **discovery**: find out what the web app actually asks
+`DiscordNative` for, so real handlers are based on evidence rather than
+guessed method names. Handler mode then answers the few calls that
+discovery showed Discord can't start without.
 
 | Start Litecord with | Effect |
 | --- | --- |
 | nothing (default) | No shim. Browser mode. |
 | `LITECORD_SHIM=discover` or `--shim=discover` | Proxy `DiscordNative` that logs every access and returns harmless stubs. |
-| `LITECORD_SHIM=1` or `--shim` | Same as discover for now (no real handlers exist yet). |
+| `LITECORD_SHIM=1` or `--shim` | Handler mode: discover mode plus real answers for gateway decompression (`discord_zstd`), erlpack reported missing (JSON gateway) and `features.supports` → `false`. Everything else is still a logged stub. |
 | `LITECORD_SHIM_ABSENT=<path>[,<path>…]` | Paths from the log that should be *missing*: a property reads as `undefined`, a call throws (like a missing native module). |
 
 Quit Litecord from the tray first: a second launch only brings the running
@@ -218,8 +220,11 @@ in the file.
    work?
 
 `docs/discovery.md` keeps the findings from real runs. So far: in desktop
-mode Discord's gateway connection needs working native `erlpack` and
-`discord_zstd` modules, so Discord doesn't start with the shim on.
+mode Discord's gateway falls back to JSON without `erlpack`, but needs a
+working `discord_zstd`, and the voice engine is the native `discord_voice`
+module. Handler mode provides zstd through the vendored, MIT-licensed
+[fzstd](https://github.com/101arrowz/fzstd) decoder (`shim/vendor/`); it is
+only injected in handler mode.
 
 If Discord's UI hasn't appeared 30 s after start with the shim on, the shim
 logs `boot failed` and reloads the page once without itself (browser mode

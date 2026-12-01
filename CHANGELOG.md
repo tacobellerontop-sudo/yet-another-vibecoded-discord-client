@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (phase 4: DiscordNative handlers)
+- Handler mode (`LITECORD_SHIM=1` / `--shim`), based on discovery run 3:
+  real `discord_zstd` gateway decompression (vendored fzstd 0.1.1, MIT),
+  erlpack reported missing so the gateway uses JSON, and
+  `features.supports(…)` returns `false` (no desktop-only features, no
+  native token cache). Other paths stay logged stubs.
+- `LITECORD_SHIM_ABSENT` adds to handler mode's defaults instead of
+  replacing them.
+
 ### Added (phase 3: discover-mode shim)
 - Shim safety net: if Discord's UI hasn't rendered 30 s after start, reload
   once in browser mode instead of staying blank.

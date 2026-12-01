@@ -27,6 +27,16 @@
  * Real implementations (phase 4) must be based only on what discovery logs
  * show, or on Vesktop's open-source shim.
  *
+ * Handler mode (LITECORD_SHIM=1, phase 4)
+ * ----------------------------------------
+ * Same Proxy and log, plus a few real answers, each one based on a call seen
+ * in discovery logs (see docs/discovery.md):
+ *   - erlpack is reported missing (both names), so the gateway uses JSON;
+ *   - discord_zstd.createContext().decompress() really decompresses, using
+ *     the vendored fzstd decoder (MIT, shim/vendor/);
+ *   - features.supports(…) returns false.
+ * Everything else is still a logged stub.
+ *
  * Simulating a missing native module: LITECORD_SHIM_ABSENT is a
  * comma-separated list of paths as they appear in the log. A property path
  * reads as `undefined`; a call path (ending in `(…)`) throws, like a missing
@@ -51,6 +61,8 @@
   /* Replaced by Litecord with {"mode": "...", "absent": [...]} */
   const CONFIG = /*LITECORD_CONFIG*/ null;
   if (!CONFIG || !CONFIG.mode || CONFIG.mode === "off") return;
+  /* Mode "on" only: replaced by the vendored fzstd decoder (shim/vendor). */
+  const FZSTD = /*LITECORD_FZSTD*/ null;
 
   const host = location.hostname;
   if (host !== "discord.com" && !host.endsWith(".discord.com")) return;
@@ -58,7 +70,16 @@
   if ("DiscordNative" in window) return; // never replace a real one
 
   const PREFIX = "[litecord-shim]";
-  const ABSENT = Array.isArray(CONFIG.absent) ? CONFIG.absent : [];
+  const HANDLING = CONFIG.mode === "on";
+  const ABSENT = Array.isArray(CONFIG.absent) ? CONFIG.absent.slice() : [];
+  // Mode "on": report erlpack as missing under both names it is requested
+  // by. Discovery run 3 showed Discord then uses JSON on the gateway.
+  if (HANDLING) {
+    for (const name of ["discord_erlpack", "erlpack"]) {
+      const p = 'DiscordNative.nativeModules.requireModule("' + name + '")';
+      if (!ABSENT.includes(p)) ABSENT.push(p);
+    }
+  }
 
   // ---------------------------------------------------------------- logging
   const counts = new Map();
@@ -145,6 +166,74 @@
   const argList = (args) =>
     "(" + Array.prototype.map.call(args, (a) => describe(a, 0)).join(", ") + ")";
 
+  // ------------------------------------------------- phase 4: real handlers
+  // Only in mode "on". Each one is based on a call seen in discovery logs
+  // (docs/discovery.md), not on guessed method names. Anything a handler
+  // object doesn't define falls back to a logged stub.
+  function withFallback(obj, path) {
+    return new Proxy(obj, {
+      get(t, prop) {
+        if (typeof prop === "symbol" || prop in t) return t[prop];
+        if (prop === "then" || prop === "toJSON") return undefined;
+        return node(path)[prop];
+      },
+    });
+  }
+
+  // discord_zstd. Seen: requireModule("discord_zstd").createContext(), then
+  // ctx.decompress(<ArrayBuffer>) per gateway message, with the result passed
+  // to TextDecoder.decode, so it returns the bytes synchronously. Gateway
+  // zstd is one long stream, so a context keeps its decoder between calls.
+  let zstdModule = null;
+  function zstd(path) {
+    if (zstdModule) return zstdModule;
+    zstdModule = withFallback(
+      {
+        createContext() {
+          let out = [];
+          const dec = new FZSTD.Decompress((chunk) => out.push(chunk));
+          const ctxPath = path + ".createContext()";
+          record("call", ctxPath, "-> handled (fzstd)");
+          return withFallback(
+            {
+              decompress(buf) {
+                out = [];
+                const input = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+                dec.push(input);
+                if (out.length === 1) return out[0];
+                let len = 0;
+                for (const c of out) len += c.length;
+                const all = new Uint8Array(len);
+                let at = 0;
+                for (const c of out) {
+                  all.set(c, at);
+                  at += c.length;
+                }
+                return all;
+              },
+            },
+            ctxPath,
+          );
+        },
+      },
+      path,
+    );
+    return zstdModule;
+  }
+
+  // Keyed by the call's label (with its first argument) or its plain path.
+  const HANDLERS = new Map();
+  if (HANDLING) {
+    // Seen: supports("user_data_cache"), ("notifications"), ("vaapi"), …
+    // A stub is truthy, which turned on desktop-only features; one of them
+    // reads a cached token from the native side. Litecord supports none.
+    HANDLERS.set("DiscordNative.features.supports", () => false);
+    if (FZSTD && typeof FZSTD.Decompress === "function") {
+      const p = 'DiscordNative.nativeModules.requireModule("discord_zstd")';
+      HANDLERS.set(p, () => zstd(p));
+    }
+  }
+
   // ------------------------------------------------------------ the Proxy
   const assigned = new Map(); // path -> value the app stored
   const nodes = new Map(); // path -> Proxy (stable identity per path)
@@ -225,6 +314,11 @@
           // Like a real missing native module: the call throws.
           record("call", path, argList(args) + " -> throws (absent)");
           throw new Error("Litecord shim: " + sub + " is not available");
+        }
+        const handler = HANDLERS.get(sub) || HANDLERS.get(path);
+        if (handler) {
+          record("call", sub, "-> handled");
+          return handler(args);
         }
         record("call", path, argList(args));
         return node(sub, true);
