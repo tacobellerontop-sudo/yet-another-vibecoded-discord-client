@@ -26,7 +26,8 @@ smaller than the official Electron client.
 Development happens in phases:
 
 1. **Core shell + CI** (done): window, persistent login, link handling,
-   media permissions, size-tuned builds for Windows/Linux/macOS.
+   media permissions, lighter webview settings, size-tuned builds for
+   Windows and Linux.
 2. Browser-mode extras: hide "Download app" prompts, tray icon, native
    notifications, unread badge, global push-to-talk.
 3. Discover-mode `DiscordNative` shim (`LITECORD_SHIM=discover`) that only
@@ -38,8 +39,11 @@ Development happens in phases:
 | OS | Webview | Notes |
 | --- | --- | --- |
 | Windows 10/11 | Microsoft Edge WebView2 | Preinstalled on Windows 11; the installer downloads it if missing. |
-| macOS 12+ | WKWebView (Safari engine) | Universal build (Apple Silicon + Intel). |
 | Linux | WebKitGTK 4.1 | Needs `libwebkit2gtk-4.1`. Screen share needs WebKitGTK 2.42+ and `xdg-desktop-portal`. |
+
+macOS is paused for now: CI doesn't build it and it isn't tested. The macOS
+bits in the code (`Info.plist`, `Entitlements.plist`) are kept so it can come
+back later.
 
 ## Download
 
@@ -49,32 +53,20 @@ Every push builds installers in GitHub Actions. Open the latest run under
 - `litecord-release-<OS>`: everyday build.
   - Windows: `.msi`, NSIS `-setup.exe`, or the portable `litecord.exe`
     (needs WebView2, which Windows 11 already has)
-  - macOS: `.dmg` (universal)
   - Linux: `.deb`, `.rpm`, `.AppImage`
 - `litecord-devtools-<OS>`: the same app with the web inspector enabled,
   installed as **Litecord Devtools** with its own app id and its own login,
   so it can sit next to the release build.
 
-### macOS: first launch
-
-CI builds are ad-hoc signed, not notarized. macOS will refuse to open them
-from a download until you clear the quarantine flag:
-
-```sh
-xattr -dr com.apple.quarantine "/Applications/Litecord.app"
-```
-
 ## Using the devtools build
 
-Right-click anywhere and choose **Inspect** (Windows/Linux) or
-**Inspect Element** (macOS). To open the inspector at start-up, launch with
+Right-click anywhere and choose **Inspect** (Windows) or
+**Inspect Element** (Linux). To open the inspector at start-up, launch with
 `LITECORD_DEVTOOLS=1`, for example:
 
 ```sh
 # Linux
 LITECORD_DEVTOOLS=1 litecord-devtools
-# macOS
-LITECORD_DEVTOOLS=1 "/Applications/Litecord Devtools.app/Contents/MacOS/litecord-devtools"
 ```
 
 ```powershell
@@ -85,8 +77,7 @@ $env:LITECORD_DEVTOOLS = "1"; & "$env:LOCALAPPDATA\Litecord Devtools\litecord-de
 ## Building from source
 
 Prerequisites: the [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/)
-for your OS (Rust stable; WebView2 on Windows; Xcode Command Line Tools on
-macOS) and Node.js 18+ (only used to run the Tauri CLI through `npx`).
+for your OS (Rust stable; WebView2 on Windows; WebKitGTK on Linux) and Node.js 18+ (only used to run the Tauri CLI through `npx`).
 
 On Ubuntu/Debian:
 
@@ -107,10 +98,6 @@ npx @tauri-apps/cli@2.13.0 build
 # Release build with the web inspector, like the CI "devtools" artifact
 npx @tauri-apps/cli@2.13.0 build --features devtools --config src-tauri/tauri.devtools.conf.json
 
-# macOS universal binary
-rustup target add aarch64-apple-darwin x86_64-apple-darwin
-npx @tauri-apps/cli@2.13.0 build --target universal-apple-darwin
-
 # Unit tests (URL allow-list)
 cd src-tauri && cargo test
 ```
@@ -130,8 +117,8 @@ rm -rf icons/android icons/ios
 - **Window**: created in Rust `setup()` with `WebviewWindowBuilder` and
   `WebviewUrl::External("https://discord.com/app")`.
 - **Login persistence**: the webview uses a persistent profile. On Windows and
-  Linux it lives in the app's local data folder under `webview/`; on macOS
-  WKWebView's default persistent store is used. Litecord never reads it.
+  Linux it lives in the app's local data folder under `webview/`. Litecord
+  never reads it.
 - **Links**: `src-tauri/src/nav.rs` holds the allow-list. Pages on
   `discord.com`, `discordapp.com`, `discord.gg` (and subdomains) and the
   captcha providers (`hcaptcha.com`, `challenges.cloudflare.com`) stay in the
@@ -139,11 +126,21 @@ rm -rf icons/android icons/ios
   Other URL schemes (`steam://`, `file:` …) are ignored, so a link can't
   launch arbitrary local programs. Embedded iframes (YouTube, Spotify,
   captchas) are still allowed to load inside the page.
-- **Camera / microphone / screen share**: Windows and macOS show their normal
+- **Camera / microphone / screen share**: Windows shows WebView2's normal
   permission prompts. On Linux, WebKitGTK has no prompt of its own, so
   Litecord allows these requests (the desktop portal still asks before screen
   sharing) and switches on WebKitGTK's media-stream and WebRTC settings, which
   are off by default.
+- **Lighter webview** (`src-tauri/src/lite.rs`), documented engine settings only:
+  - Linux (WebKitGTK): cache model set to *document browser* (a moderate
+    cache instead of WebKit's default, largest *web browser* model), and the
+    back/forward page cache is off, since Discord is a single-page app.
+  - Windows (WebView2): while the window is minimized, the webview's
+    [memory usage target](https://learn.microsoft.com/microsoft-edge/webview2/reference/win32/icorewebview2_19)
+    is set to *low* so it trims memory; it goes back to *normal* when
+    restored. Scripts keep running, so voice and notifications still work.
+  - Neither touches media, WebRTC or login. The page handles drag and drop
+    itself, so dropping files into a channel uploads them.
 - **IPC**: none in phase 1. The remote discord.com page cannot call any Tauri
   command: no capability grants it access.
 - **User agent**: the webview's default user agent is used. Litecord does not
@@ -156,7 +153,7 @@ rm -rf icons/android icons/ios
   modules, which Litecord does not have.
 - Voice, video and screen share use the webview's WebRTC, like discord.com in
   a browser. Quality and features match what Discord offers to that browser
-  engine (Safari/WebKit on macOS and Linux, Edge on Windows).
+  engine (WebKit on Linux, Edge on Windows).
 - Linux screen sharing depends on your WebKitGTK version and on
   `xdg-desktop-portal` being installed.
 - Discord may change its web app at any time; anything Litecord adds on top

@@ -7,7 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - Phase 1, core shell: Tauri v2 app that opens `https://discord.com/app` in
-  the OS webview (WebView2 / WKWebView / WebKitGTK), titled "Discord (Lite)",
+  the OS webview (WebView2 / WebKitGTK), titled "Discord (Lite)",
   1280x800, resizable.
 - Persistent webview profile (cookies, localStorage) so the login survives
   restarts.
@@ -15,10 +15,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   stay in-app; other `http(s)`/`mailto` links open in the system browser;
   other custom URL schemes are ignored.
 - Camera, microphone and screen-share permission requests are passed through
-  (native prompt on Windows/macOS, allowed on Linux where WebKitGTK has no
+  (native prompt on Windows, allowed on Linux where WebKitGTK has no
   prompt). WebRTC and media streams are switched on for WebKitGTK.
 - Size-tuned release profile (`opt-level = "s"`, LTO, strip, `panic = "abort"`).
 - Placeholder icon and generated icon set.
-- GitHub Actions workflow: lint/tests, then Windows, Linux and macOS
-  (universal) builds in `release` and `devtools` variants, uploaded as
-  artifacts.
+- GitHub Actions workflow: lint/tests, then Windows and Linux builds in
+  `release` and `devtools` variants, uploaded as artifacts.
+- Lighter webview: WebKitGTK uses the "document browser" cache model with the
+  back/forward page cache off; WebView2 drops to a low memory-usage target
+  while minimized.
+- HTML5 drag and drop is handled by the page, so files can be dropped into
+  Discord to upload them.
+
+### Changed
+- macOS is paused for now: removed from the CI matrix and the docs.

@@ -1971,6 +1971,8 @@ dependencies = [
  "tauri-plugin-opener",
  "url",
  "webkit2gtk",
+ "webview2-com",
+ "windows-core",
 ]
 
 [[package]]

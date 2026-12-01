@@ -6,6 +6,7 @@
 //! This file only sets up the window and its webview. It never reads or
 //! changes Discord's messages, tokens or account state.
 
+mod lite;
 mod nav;
 
 use tauri::webview::{NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse};
@@ -58,6 +59,10 @@ fn build_main_window(app: &tauri::App) -> tauri::Result<()> {
         .inner_size(1280.0, 800.0)
         .min_inner_size(800.0, 500.0)
         .resizable(true)
+        // Let the page handle HTML5 drag and drop itself, so dragging files
+        // into a channel uploads them (Tauri's own handler would swallow the
+        // drop on Windows).
+        .disable_drag_drop_handler()
         // Persistent, non-incognito profile so the login survives restarts.
         .incognito(false)
         // Every navigation, including iframes on macOS/Linux.
@@ -117,6 +122,8 @@ fn build_main_window(app: &tauri::App) -> tauri::Result<()> {
             settings.set_enable_mediasource(true);
         }
     })?;
+
+    lite::apply(&window)?;
 
     // Debug builds and the "devtools" CI artifact can open the inspector on
     // start with LITECORD_DEVTOOLS=1 (it is also reachable via right-click).
