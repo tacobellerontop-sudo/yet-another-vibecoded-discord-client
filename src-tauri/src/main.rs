@@ -20,6 +20,7 @@ mod popup;
 mod ptt;
 mod settings;
 mod shim;
+mod titlebar;
 mod tray;
 
 use tauri::webview::{NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse};
@@ -82,12 +83,15 @@ fn build_main_window(
     let nav_app = app.handle().clone();
     let popup_app = app.handle().clone();
     let load_app = app.handle().clone();
+    let custom_title_bar = cfg.custom_title_bar;
 
     let mut builder = WebviewWindowBuilder::new(app, MAIN_LABEL, WebviewUrl::External(start))
         .title("Discord (Lite)")
         .inner_size(1280.0, 800.0)
         .min_inner_size(800.0, 500.0)
         .resizable(true)
+        // The custom title bar draws its own buttons (see src/titlebar.rs).
+        .decorations(!custom_title_bar)
         // Let the page handle HTML5 drag and drop itself, so dragging files
         // into a channel uploads them (Tauri's own handler would swallow the
         // drop on Windows).
@@ -132,6 +136,9 @@ fn build_main_window(
             if payload.event() != PageLoadEvent::Started {
                 return;
             }
+            if custom_title_bar {
+                titlebar::watch_page(&load_app);
+            }
             let url = payload.url();
             if matches!(url.scheme(), "http" | "https") && !nav::is_in_app(url) {
                 applog!("main frame left Discord: {url}");
@@ -143,6 +150,13 @@ fn build_main_window(
             let notifications = cfg.native_notifications;
             move |_webview, kind| permission_policy(kind, notifications)
         });
+
+    if custom_title_bar {
+        titlebar::enable(app.handle())?;
+        // In case the first page never starts loading.
+        titlebar::watch_page(app.handle());
+        builder = builder.initialization_script(titlebar::script());
+    }
 
     // Off by default: defining DiscordNative switches the web app to desktop
     // mode. See shim/discordnative.js.
@@ -249,7 +263,8 @@ fn main() {
             mods::mods_fetch,
             mods::mods_storage_set,
             mods::mods_storage_delete,
-            mods::mods_relaunch
+            mods::mods_relaunch,
+            titlebar::titlebar
         ])
         .setup(|app| {
             applog::init(app.handle());

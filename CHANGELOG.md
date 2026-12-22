@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Custom title bar: minimize, maximize and close now sit in Discord's own top
+  bar, and its empty space drags the window. On by default; turn it off with
+  tray → *Title bar inside Discord* or `"customTitleBar": false`. If Discord's
+  top bar can't be found, the normal title bar comes back by itself. This
+  grants discord.com one IPC command (`titlebar`, window actions only).
+
 ## [1.0.0] - 2026-12-01
 
 First release. Litecord opens the official Discord web app in your
