@@ -17,6 +17,9 @@ use crate::applog;
 pub struct Settings {
     /// Closing the window hides it to the tray instead of quitting.
     pub close_to_tray: bool,
+    /// Window buttons in Discord's top bar instead of a native title bar
+    /// (`titlebar.rs`).
+    pub custom_title_bar: bool,
     /// Inject `shim/hide-download-prompts.css`.
     pub hide_download_prompts: bool,
     /// Show the page's web notifications as native OS notifications.
@@ -61,6 +64,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             close_to_tray: true,
+            custom_title_bar: true,
             hide_download_prompts: true,
             native_notifications: true,
             unread_badge: true,
@@ -190,6 +194,7 @@ mod tests {
         assert!(s.push_to_talk.enabled);
         assert_eq!(s.push_to_talk.shortcut, "F13");
         assert!(s.close_to_tray);
+        assert!(s.custom_title_bar);
         assert!(s.hide_download_prompts);
         assert!(!s.open_discord_links);
         assert!(!s.mods.enabled);

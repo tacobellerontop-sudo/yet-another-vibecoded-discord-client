@@ -67,6 +67,14 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         links::is_registered(app),
         None::<&str>,
     )?;
+    let titlebar_item = CheckMenuItem::with_id(
+        app,
+        "custom-title-bar",
+        "Title bar inside Discord (restarts)",
+        true,
+        settings::load(app).custom_title_bar,
+        None::<&str>,
+    )?;
     let sep = PredefinedMenuItem::separator(app)?;
     let mods_menu = Submenu::with_items(
         app,
@@ -119,6 +127,7 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         &[
             &toggle,
             &links_item,
+            &titlebar_item,
             &settings_item,
             &mods_menu,
             &plugins_menu,
@@ -144,6 +153,13 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
                     applog!("could not change discord:// handler: {e}");
                 }
                 let _ = links_item.set_checked(links::is_registered(app));
+            }
+            "custom-title-bar" => {
+                let on = !settings::load(app).custom_title_bar;
+                match settings::update(app, |s| s.custom_title_bar = on) {
+                    Ok(()) => app.restart(),
+                    Err(e) => tell(app, "Couldn't change the title bar setting", &e),
+                }
             }
             "settings" => {
                 if let Some(p) = settings::path(app) {

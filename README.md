@@ -102,7 +102,8 @@ webview's WebRTC.
 | Feature | How |
 | --- | --- |
 | Hide "Download apps" prompts | `shim/hide-download-prompts.css`, injected on discord.com pages only |
-| Tray icon | Left click (Windows) shows/hides the window; menu: *Show / Hide*, *Open Discord links in Litecord*, *Edit settings…*, *Mods* (see [Client mods](#client-mods-opt-in)), *Plugins*, *Quit Litecord*. Closing the window hides it to the tray. |
+| Custom title bar | Minimize, maximize and close sit in Discord's own top bar; drag its empty space to move the window. See [Custom title bar](#custom-title-bar). |
+| Tray icon | Left click (Windows) shows/hides the window; menu: *Show / Hide*, *Open Discord links in Litecord*, *Title bar inside Discord*, *Edit settings…*, *Mods* (see [Client mods](#client-mods-opt-in)), *Plugins*, *Quit Litecord*. Closing the window hides it to the tray. |
 | Native notifications | The page's normal web notifications are intercepted by the webview engine (WebKitGTK `show-notification`, WebView2 `NotificationReceived`) and shown as OS notifications. Clicking one brings the window back and opens the conversation. |
 | Unread badge | Parsed from the page title (`(3) Discord …` = 3 mentions, `• Discord …` = unread). Linux: launcher badge (KDE, Ubuntu dock and other Unity-API docks). Windows: taskbar overlay icon. Both: tray icon dot and tooltip. |
 | Global push-to-talk | A global shortcut whose presses and releases are forwarded to the page as key events. Off by default. |
@@ -122,6 +123,7 @@ Litecord after editing.
 ```json
 {
   "closeToTray": true,
+  "customTitleBar": true,
   "hideDownloadPrompts": true,
   "nativeNotifications": true,
   "unreadBadge": true,
@@ -131,6 +133,21 @@ Litecord after editing.
   "plugins": { "inviteServer": false }
 }
 ```
+
+### Custom title bar
+
+On by default. Turn it off with tray → *Title bar inside Discord* or
+`"customTitleBar": false`.
+
+- Drag the empty parts of Discord's top bar to move the window, and
+  double-click them to maximize. The close button follows `closeToTray`.
+- On the login and loading screens, which have no top bar, the buttons float
+  in the top right corner. The area just left of them drags the window.
+- `shim/titlebar.js` finds the bar by class-name prefix. If a Discord redesign
+  breaks that, the normal title bar comes back after about 20 seconds. It also
+  comes back when a page doesn't load, for example while offline.
+- Windows 11's snap layout menu doesn't appear when hovering the maximize
+  button. `Win+Z`, `Win+arrow` and dragging to a screen edge should still work.
 
 ### Push-to-talk
 
@@ -506,9 +523,11 @@ rm -rf icons/android icons/ios
     restored. Scripts keep running, so voice and notifications still work.
   - Neither touches media, WebRTC or login. The page handles drag and drop
     itself, so dropping files into a channel uploads them.
-- **IPC and security**: by default the remote discord.com page cannot call any
-  Tauri command. No capability grants a remote origin IPC access, and the
-  desktop extras don't need it:
+- **IPC and security**: by default the remote discord.com page can call one
+  Tauri command, `titlebar`, used by the [custom title bar](#custom-title-bar).
+  It can only minimize, maximize, close or drag the main window, switch its
+  native frame, and say whether it is maximized. With `customTitleBar` off,
+  the page can't call anything. The other desktop extras don't need IPC:
   - Notifications use the engines' native interception, so no JavaScript
     replaces `window.Notification`.
   - The badge reads the window title the engine already reports.
@@ -519,13 +538,14 @@ rm -rf icons/android icons/ios
 
   Letting a remote origin use IPC means any script running on discord.com
   (including a compromised third-party script) can call those commands, so
-  it is avoided on purpose. The one exception is the opt-in shim: only when
+  it is kept to that minimum on purpose. Two opt-in features add more. The
+  shim: only when
   `LITECORD_SHIM` / `--shim` is set, a runtime capability grants **one**
   command, `shim_log`, to `https://discord.com` and `https://*.discord.com`
   in the main window. It can only append bounded, control-character-free
   lines to the shim log file (500 lines per call, 400 characters per line,
   10 MB per file). Without the flag the capability doesn't exist and the call
-  is rejected. The other exception is opt-in client mods, which get four
+  is rejected. And client mods, which get four
   commands (see [What Litecord adds for mods](#what-litecord-adds-for-mods)).
 - **Discord links** (`src-tauri/src/links.rs`): `discord://` is registered
   only when the user turns it on, per user (`HKCU\Software\Classes\discord`
